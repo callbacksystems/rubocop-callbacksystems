@@ -1,7 +1,8 @@
 name: Release
 
 on:
-  workflow_dispatch:
+  push:
+    tags: [ 'v[0-9]*' ]
 
 permissions:
   contents: write
@@ -9,16 +10,33 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.event.created
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+      - name: Check release tag
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          bundle exec ruby -rbundler/gem_helper -e '
+            version = Bundler::GemHelper.new.gemspec.version
+            abort "Release tag must be v#{version}." unless ENV.fetch("GITHUB_REF_NAME") == "v#{version}"
+            puts "PRERELEASE=#{version.prerelease?}"
+          ' >> "$GITHUB_ENV"
       - run: bin/rubocop
       - run: bin/coverage
       - uses: rubygems/release-gem@v1
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "" --prerelease="$PRERELEASE"

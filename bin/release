@@ -1,0 +1,33 @@
+#!/usr/bin/env ruby
+
+require "bundler/gem_helper"
+require "open3"
+
+def git(*arguments)
+  output, status = Open3.capture2("git", *arguments)
+  abort "git #{arguments.join(" ")} failed." unless status.success?
+  output.strip
+end
+
+Dir.chdir File.expand_path("..", __dir__)
+
+abort "Usage: bin/release VERSION" unless ARGV.one?
+abort "Switch to main before releasing." unless git("branch", "--show-current") == "main"
+abort "Commit your changes before releasing." unless git("status", "--porcelain").empty?
+
+gem = Bundler::GemHelper.new
+version = Gem::Version.new(ARGV.first)
+current = gem.gemspec.version
+abort "Use #{current} to retry, or choose a newer version." unless version.eql?(current) || version > current
+
+if version > current
+  path = gem.spec_path
+  source = File.read(path)
+  source.sub!(/^  spec\.version = "[^"]+"$/, %(  spec.version = "#{version}")) ||
+    abort("Could not find the version assignment in #{path}.")
+  File.write(path, source)
+  abort unless system("git", "commit", "--only", "-m", "Bump version to #{version}", "--", path)
+end
+
+commit = git("rev-parse", "HEAD")
+abort unless system("git", "push", "--atomic", "origin", "#{commit}:refs/heads/main", "#{commit}:refs/tags/v#{version}")

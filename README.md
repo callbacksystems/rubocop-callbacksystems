@@ -66,6 +66,7 @@ bin/test      # run the test suite
 bin/coverage  # run the suite measuring lines, branches and methods
 bin/rubocop   # lint the gem with its own cops
 bin/docs      # regenerate the cop reference
+bin/release VERSION  # publish a new gem version
 ```
 
 The test suite checks that `docs/cops.md` matches the cops. Run `bin/docs` after changing a cop's documentation.
