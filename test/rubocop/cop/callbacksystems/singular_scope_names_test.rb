@@ -27,6 +27,14 @@ class RuboCop::Cop::Callbacksystems::SingularScopeNamesTest < CopTestCase
     RUBY
   end
 
+  test "registers offense for a plural scope on the current class" do
+    assert_offense <<~RUBY
+      class Person < ApplicationRecord
+        self.scope :customers, -> { where(customer: true) }
+      end
+    RUBY
+  end
+
   test "allows singular scope names" do
     assert_no_offense <<~RUBY
       class Person < ApplicationRecord

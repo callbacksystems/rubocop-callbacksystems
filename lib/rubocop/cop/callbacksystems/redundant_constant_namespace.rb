@@ -34,13 +34,13 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespace < RuboCop::Cop::
   extend RuboCop::Cop::AutoCorrector
 
   def on_new_investigation
-    @constant_references = if project_index_reliable?
+    @constant_references = if project_index_complete?
       RuboCop::Callbacksystems::ProjectIndex::ConstantReferences.for(project_index).within(processed_source)
     end
   end
 
   def on_const(node)
-    report ConstantReference.new(node, constant_references) if constant_references
+    report ConstantReference.new(node, constant_references, reflection: project_reflection) if constant_references
   end
 
   private
@@ -51,9 +51,10 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespace < RuboCop::Cop::
 
       MESSAGE = "Remove the redundant `%<namespace>s::` prefix; the constant already resolves from here."
 
-      def initialize(node, constant_references)
+      def initialize(node, constant_references, reflection:)
         @node = node
         @constant_references = constant_references
+        @reflection = reflection
       end
 
       def offense
@@ -61,7 +62,7 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespace < RuboCop::Cop::
       end
 
       private
-        attr_reader :node, :constant_references
+        attr_reader :node, :constant_references, :reflection
 
         def reference?
           !node.parent&.const_type? && !definition_identifier?(node)
@@ -93,7 +94,7 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespace < RuboCop::Cop::
         end
 
         def enclosing_scope_chain
-          @enclosing_scope_chain ||= Enumerator.produce(enclosing_scope_declaration) { it&.owner }
+          @enclosing_scope_chain ||= Enumerator.produce(enclosing_scope_declaration, &:owner)
             .take_while { it.present? && it.name != "Object" }
         end
 
@@ -106,7 +107,7 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespace < RuboCop::Cop::
         end
 
         def declared?(declaration)
-          declaration&.definitions&.any?
+          declaration&.then { it.definitions.any? }
         end
 
         def same_declaration?
@@ -114,13 +115,21 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespace < RuboCop::Cop::
           shortened_declaration = constant_references.declaration_named(shortened_name, beside: node)
 
           declared?(written_declaration) && declared?(shortened_declaration) &&
-            written_declaration.name == shortened_declaration.name
+            written_declaration.name == shortened_declaration.name && stable_lookup?(written_declaration)
         end
 
         def shortened_name
           chain = [ node ]
           chain << chain.last.namespace until chain.last.equal?(qualified_node)
           chain.reverse_each.map(&:short_name).join("::")
+        end
+
+        def stable_lookup?(declaration)
+          reflection.lookup_known?(
+            [ declaration.name ],
+            scopes: constant_references.lexical_declarations_at(node),
+            first_components: [ enclosing_scope_name, shortened_name ].map { it.split("::").first }
+          )
         end
 
         def message

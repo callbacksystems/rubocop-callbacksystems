@@ -8,9 +8,11 @@
 # `class_methods do` adds to the class, and what an `included do` adds to
 # instances.
 #
-# Counterparts defined in reopenings, ancestors and mixins count wherever the
-# project index can resolve the whole ancestry. When any link is unknown, the
-# cop abstains rather than calling a method orphaned on incomplete evidence.
+# Counterparts in ancestors, mixins and reopenings count where the index can
+# establish their ownership. Dynamic definitions keep a counterpart possible
+# when they can affect its name and owner.
+# Active Record supplies inherited and generated methods through the installed
+# framework, the Ruby schema dumps, and model declarations.
 #
 # @example
 #   # bad - no non-bang counterpart
@@ -35,36 +37,35 @@
 class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::Cop::Callbacksystems::Base
   include RuboCop::Callbacksystems::ProjectIndex::Support
 
+  def external_dependency_checksum
+    if project_index
+      [
+        super,
+        RuboCop::Callbacksystems::Rails::ModelSchema.for(project_index).checksum,
+        Gem.loaded_specs["activerecord"]&.version
+      ].join(":")
+    end
+  end
+
   def on_new_investigation
-    @project_index_available = project_index_reliable? && runtime_definitions_absent?
-    @local_definitions = LocalDefinitions.new(local_definition_entries)
+    @project_index_available = project_index_complete?
+    @definitions = Definitions.new(processed_source.ast, project_index:)
     @counterparts_by_namespace = {}
   end
 
   def on_class(node)
     namespace_for(node)&.then do |namespace|
-      report_each OrphanBangMethods.new \
-        local_definitions.definitions_for(node), counterparts: counterparts_for(namespace)
+      report_each OrphanBangMethods.new(definitions.for_node(node)) { counterparts_for(namespace) }
     end
   end
 
   alias on_module on_class
 
   private
-    attr_reader :local_definitions, :counterparts_by_namespace, :project_index_available
-
-    def runtime_definitions_absent?
-      RuntimeDefinitions.for(project_index).absent?
-    end
-
-    def local_definition_entries
-      nodes_in(processed_source.ast, :class, :module).filter_map do |container|
-        namespace_for(container)&.then { [ container, it.name ] }
-      end
-    end
+    attr_reader :definitions, :counterparts_by_namespace, :project_index_available
 
     def namespace_for(container)
-      return unless project_index_available && container.identifier.const_type?
+      return unless project_index_available && constant_name_of(container.identifier)
 
       resolve_constant_in_index(container.identifier).then { it if it.is_a?(Rubydex::Namespace) }
     rescue
@@ -73,77 +74,77 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
     def counterparts_for(namespace)
       counterparts_by_namespace[namespace.name] ||= Counterparts.new \
-        namespace, local_definitions:, project_index:, processed_source:
-    end
-
-    # A project-wide runtime definition leaves the set of possible counterparts open.
-    class RuntimeDefinitions
-      extend RuboCop::Callbacksystems::ProjectIndex::Cache
-
-      METHOD_NAMES = %w[ define_method define_singleton_method ].to_set
-
-      def initialize(project_index)
-        @absent = project_index.method_references.none? do |reference|
-          METHOD_NAMES.include?(reference.name.delete_suffix("()"))
-        end
-      end
-
-      def absent?
-        absent
-      end
-
-      private
-        attr_reader :absent
+        namespace, definitions:, project_index:, model_methods: definitions.model_methods_for(namespace)
     end
 
     # Method definitions classified by the side of the container where Ruby installs them.
-    class LocalDefinitions
-      def initialize(entries)
-        definitions = entries.map { |container, name| [ container, name, ContainerDefinitions.new(container) ] }
-        @definitions_by_container = definitions.to_h { |container, _, value| [ container, value ] }.compare_by_identity
-        @containers_by_namespace = definitions.group_by { |_, name, _| name }
-          .transform_values { it.map(&:last) }
+    class Definitions
+      delegate :indexed_definitions_complete?, to: :declarations
+
+      def initialize(ast, project_index:)
+        @project_index = project_index
+        @declarations = RuboCop::Callbacksystems::ClassStructure::Declarations.new(ast, project_index:)
+        @definitions_by_node = {}.compare_by_identity
+        @containers_by_namespace = {}
         @possibilities = {}
       end
 
-      def definitions_for(container)
-        definitions_by_container.fetch(container)
+      def model_methods_for(namespace)
+        model_methods if containers_for(namespace).any? { declarations.active_record_class_of(it.identifier) }
       end
 
-      def possibly_defines?(namespace_name, name, domain:)
-        query = Query.new(namespace_name, name, domain)
+      def possibly_defines?(namespace, name, domain:, framework:)
+        query = Query.new(namespace.name, name, Scope.new(domain, framework))
 
         possibilities.fetch(query) do
-          possibilities[query] = containers_by_namespace.fetch(namespace_name, []).any? do |container|
-            container.possibly_defines?(name, domain:)
+          possibilities[query] = containers_for(namespace).any? do |node|
+            for_node(node).possibly_defines?(name, scope: query.scope)
           end
         end
       end
 
-      private
-        Query = Data.define(:namespace_name, :name, :domain)
+      def for_node(node)
+        definitions_by_node[node] ||= ContainerDefinitions.new(node, declarations:)
+      end
 
-        attr_reader :definitions_by_container, :containers_by_namespace, :possibilities
+      private
+        Query = Data.define(:namespace_name, :name, :scope)
+        Scope = Data.define(:domain, :framework)
+
+        attr_reader :declarations, :definitions_by_node, :containers_by_namespace, :possibilities, :project_index
+
+        def containers_for(namespace)
+          containers_by_namespace[namespace.name] ||= declarations.indexed_definitions_of(namespace)
+        end
+
+        def model_methods
+          @model_methods ||= model_methods_from(RuboCop::Callbacksystems::Rails::FrameworkMethods.installed)
+        end
+
+        def model_methods_from(framework)
+          if framework&.available?
+            RuboCop::Callbacksystems::Rails::ModelMethods.new \
+              framework, schema: RuboCop::Callbacksystems::Rails::ModelSchema.for(project_index)
+          end
+        end
 
         # Definitions that belong to one lexical class or module body.
         class ContainerDefinitions
           include RuboCop::Callbacksystems::Helpers
 
-          INSTANCE_MACROS = %i[ included prepended ]
-          SINGLETON_MACRO = :class_methods
-          CONCERN_MACROS = (INSTANCE_MACROS + [ SINGLETON_MACRO ]).to_set
-          ALWAYS_UNCERTAIN_CALLS = %i[ delegate_missing_to has_secure_password has_secure_token ].to_set
-          NON_DECLARATIVE_CALLS = %i[ extend include prepend private protected public using ].to_set
           UNKNOWN_NAME = Object.new
           Definition = Data.define(:node, :domain)
 
-          def initialize(container)
+          def initialize(container, declarations:)
             @container = container
+            @declarations = declarations
+            @runtime_names_by_scope = {}
           end
 
-          def possibly_defines?(name, domain:)
-            by_domain.fetch(domain, []).any? { it.method?(name) } ||
-              runtime_names.include?(name.to_s) || runtime_names.include?(UNKNOWN_NAME)
+          def possibly_defines?(name, scope:)
+            by_domain.fetch(scope.domain, []).any? { it.method?(name) } ||
+              copied_module_functions(scope).any? { it.method?(name) } ||
+              runtime_names(scope).intersect?([ name.to_s, UNKNOWN_NAME ])
           end
 
           def by_domain
@@ -151,7 +152,7 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
           end
 
           private
-            attr_reader :container
+            attr_reader :container, :declarations, :runtime_names_by_scope
 
             def definitions
               @definitions ||= method_definitions + macro_definitions
@@ -166,8 +167,9 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
             end
 
             def macro_definitions
-              INSTANCE_MACROS.flat_map { definitions_in_macro(it, domain: []) } +
-                definitions_in_macro(SINGLETON_MACRO, domain: [ :self ])
+              RuboCop::Callbacksystems::Rails::Concern::INSTANCE_BLOCKS.flat_map do |macro|
+                definitions_in_macro(macro, domain: [])
+              end + definitions_in_macro(RuboCop::Callbacksystems::Rails::Concern::CLASS_METHODS, domain: [ :self ])
             end
 
             def definitions_in_macro(macro, domain:)
@@ -188,13 +190,21 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
               end
             end
 
-            def runtime_names
-              @runtime_names ||= runtime_names_from_calls.to_set |
+            def copied_module_functions(scope)
+              scope.domain == [ :self ] && container.module_type? ? functions_copied_by_mode : []
+            end
+
+            def functions_copied_by_mode
+              @functions_copied_by_mode ||= module_function_definitions_in(container, declarations:)
+            end
+
+            def runtime_names(scope)
+              runtime_names_by_scope[scope] ||= runtime_names_from_calls(scope).to_set |
                 (ambiguous_definition? ? Set[UNKNOWN_NAME] : Set.new)
             end
 
-            def runtime_names_from_calls
-              scoped_calls.flat_map { runtime_names_from(it) }
+            def runtime_names_from_calls(scope)
+              scoped_calls.flat_map { DeclarationNames.new(it, scope:).names }
             end
 
             def scoped_calls
@@ -203,33 +213,6 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
             def belongs_to_container?(node)
               enclosing_class_or_module_of(node).equal?(container) && enclosing_method_of(node).nil?
-            end
-
-            def runtime_names_from(call)
-              indexed_names = RuboCop::Callbacksystems::Methods::StatementDefinitions.new(call).names
-
-              if always_uncertain?(call) || indexed_names.nil?
-                [ UNKNOWN_NAME ]
-              elsif indexed_names.any?
-                indexed_names.map(&:to_s)
-              elsif declarative_call?(call)
-                names_in_arguments(call.arguments)
-              else
-                []
-              end
-            end
-
-            def always_uncertain?(call)
-              ALWAYS_UNCERTAIN_CALLS.include?(call.method_name) ||
-                (call.method?(:module_function) && call.arguments.empty?)
-            end
-
-            def declarative_call?(call)
-              [ call.receiver.nil? || call.receiver.self_type?, NON_DECLARATIVE_CALLS.exclude?(call.method_name) ].all?
-            end
-
-            def names_in_arguments(arguments)
-              arguments.map { it.type?(:sym, :str) ? it.value.to_s : UNKNOWN_NAME }
             end
 
             def ambiguous_definition?
@@ -245,27 +228,80 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
             end
 
             def direct_concern_definition?(definition, owner:)
-              any_block_type?(owner) && call_on_self?(call_of(owner)) && CONCERN_MACROS.include?(owner.method_name) &&
+              any_block_type?(owner) && call_on_self?(call_of(owner)) &&
+                RuboCop::Callbacksystems::Rails::Concern::DEFINITION_BLOCKS.include?(owner.method_name) &&
                 direct_definitions_in(owner.body, :def).include?(definition)
+            end
+
+            class DeclarationNames
+              include RuboCop::Callbacksystems::Helpers
+
+              ALWAYS_UNCERTAIN_CALLS = %i[ delegate_missing_to ] |
+                RuboCop::Callbacksystems::Rails::ActiveRecordMethods::SECURE_ATTRIBUTE_MACROS
+              NON_DECLARATIVE_CALLS = RuboCop::Callbacksystems::Methods::Macros::MIXINS | LEVELS | [ :using ]
+
+              def initialize(call, scope:)
+                @call = call
+                @scope = scope
+              end
+
+              def names
+                rails_names || generic_names
+              end
+
+              private
+                attr_reader :call, :scope
+
+                def rails_names
+                  if scope.framework
+                    declaration = RuboCop::Callbacksystems::Rails::ModelDeclaration.new \
+                      call, framework: scope.framework
+                    if declaration.recognized?
+                      declaration.names(singleton: scope.domain.present?).map { it || UNKNOWN_NAME }
+                    end
+                  end
+                end
+
+                def generic_names
+                  if always_uncertain? || indexed_names.nil?
+                    [ UNKNOWN_NAME ]
+                  elsif indexed_names.any?
+                    indexed_names.map(&:to_s)
+                  elsif declarative_call?
+                    call.arguments.map { it.type?(:sym, :str) ? it.value.to_s : UNKNOWN_NAME }
+                  else
+                    []
+                  end
+                end
+
+                def always_uncertain?
+                  ALWAYS_UNCERTAIN_CALLS.include?(call.method_name)
+                end
+
+                def indexed_names
+                  @indexed_names ||= RuboCop::Callbacksystems::Methods::StatementDefinitions.new(call).names
+                end
+
+                def declarative_call?
+                  call_on_self?(call) && NON_DECLARATIVE_CALLS.exclude?(call.method_name)
+                end
             end
         end
     end
 
     # Names that might answer a bang method, with absence trusted only across complete ancestry.
     class Counterparts
-      include RuboCop::Cop::ProjectIndexHelp
-
       SINGLETON_DOMAIN = [ :self ]
       DYNAMIC_DISPATCH_METHODS = %i[ method_missing respond_to_missing? ]
       Query = Data.define(:name, :domain)
 
-      attr_reader :namespace, :local_definitions, :project_index, :processed_source
+      attr_reader :namespace, :definitions, :project_index, :model_methods
 
-      def initialize(namespace, local_definitions:, project_index:, processed_source:)
+      def initialize(namespace, definitions:, project_index:, model_methods:)
         @namespace = namespace
-        @local_definitions = local_definitions
+        @definitions = definitions
         @project_index = project_index
-        @processed_source = processed_source
+        @model_methods = model_methods
         @absences = {}
         @complete_domains = {}
       end
@@ -278,21 +314,44 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
       def complete?(indexed_domain, domain:)
         complete_domains.fetch(domain) do
-          ancestors = (namespace.ancestors.to_a + indexed_domain.ancestors.to_a).uniq(&:name)
+          ancestors = (ancestors_outside_framework(namespace) + ancestors_outside_framework(indexed_domain))
+            .uniq(&:name)
 
-          complete_domains[domain] = resolved_ancestry?(indexed_domain, ignore_extend: domain.empty?) &&
-            definitions_in_other_files(ancestors.flat_map { it.definitions.to_a }).empty?
+          complete_domains[domain] = resolved_ancestry?(ancestors) &&
+            !dynamic_ancestry?(ancestors) &&
+            ancestors.map { named_namespace_of(it) }.uniq(&:name).all? { definitions.indexed_definitions_complete?(it) }
         end
       rescue
         false
       end
 
+      def ancestors_outside_framework(indexed_domain)
+        indexed_domain.ancestors.reject { framework_namespace?(it) }
+      end
+
       private
         attr_reader :absences, :complete_domains
 
-        def resolved_ancestry?(indexed_domain, ignore_extend:)
-          fully_resolved_index_ancestry?(namespace, ignore_extend:) &&
-            fully_resolved_index_ancestry?(indexed_domain)
+        def framework_namespace?(ancestor)
+          if model_methods
+            owner = named_namespace_of(ancestor)
+            owner.definitions.any? && owner.definitions.all? { model_methods.framework.source?(it.location) }
+          end
+        end
+
+        def named_namespace_of(ancestor)
+          Enumerator.produce(ancestor, &:owner).find { !it.is_a?(Rubydex::SingletonClass) }
+        end
+
+        def resolved_ancestry?(ancestors)
+          RuboCop::Callbacksystems::ProjectIndex::Ancestry.for(project_index).resolved?(ancestors) do |name|
+            model_methods&.resolves?(name)
+          end
+        end
+
+        def dynamic_ancestry?(ancestors)
+          RuboCop::Callbacksystems::ProjectIndex::Diagnostics.for(project_index)
+            .within_definitions?(ancestors.flat_map { it.definitions.to_a }, named: [ "DynamicAncestor" ])
         end
 
         class CounterpartSearch
@@ -303,7 +362,7 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
           def absent?
             if query.domain.all? { it == :self } && indexed_domain
-              !counterpart_possible? && !dynamic_dispatch_possible? &&
+              !counterpart_possible? && !dynamic_dispatch_possible? && !runtime_definition_possible? &&
                 context.complete?(indexed_domain, domain: query.domain)
             else
               false
@@ -321,7 +380,8 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
             end
 
             def counterpart_possible?
-              indexed_name_possible?(query.name, namespaces: indexed_domain.ancestors) ||
+              context.model_methods&.possibly_defines?(query.name, singleton: query.domain.present?) ||
+                indexed_name_possible?(query.name, namespaces: context.ancestors_outside_framework(indexed_domain)) ||
                 concern_name_possible?(query.name)
             end
 
@@ -333,15 +393,24 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
             def concern_name_possible?(name, project_only: false)
               query.domain == SINGLETON_DOMAIN && indexed_name_possible?(
-                name, namespaces: namespace.ancestors, local_domain: SINGLETON_DOMAIN, project_only:
+                name, namespaces: context.ancestors_outside_framework(namespace),
+                local_domain: SINGLETON_DOMAIN, project_only:
               )
             end
 
             def dynamic_dispatch_possible?
               DYNAMIC_DISPATCH_METHODS.any? do |method_name|
-                indexed_name_possible?(method_name, namespaces: indexed_domain.ancestors, project_only: true) ||
+                indexed_name_possible?(
+                  method_name, namespaces: context.ancestors_outside_framework(indexed_domain), project_only: true
+                ) ||
                   concern_name_possible?(method_name, project_only: true)
               end
+            end
+
+            def runtime_definition_possible?
+              owners = (namespace.ancestors.to_a + indexed_domain.ancestors.to_a).to_set(&:name)
+              RuboCop::Callbacksystems::ProjectIndex::MethodMutations.for(context.project_index)
+                .possibly_defines?(query.name, owners:)
             end
         end
 
@@ -372,7 +441,8 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
                 namespace = namespace.owner
               end
 
-              context.local_definitions.possibly_defines?(namespace.name, name, domain: local_domain || domain)
+              context.definitions.possibly_defines? \
+                namespace, name, domain: local_domain || domain, framework: context.model_methods&.framework
             end
 
             def indexed_declaration_possible?
@@ -417,9 +487,9 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
       MESSAGE = "Method `%<method>s` has no non-bang counterpart. Only use `!` when a version without `!` exists."
 
-      def initialize(container_definitions, counterparts:)
+      def initialize(container_definitions, &counterpart_lookup)
         @container_definitions = container_definitions
-        @counterparts = counterparts
+        @counterpart_lookup = counterpart_lookup
       end
 
       def each_offense
@@ -428,7 +498,7 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
       end
 
       private
-        attr_reader :container_definitions, :counterparts
+        attr_reader :container_definitions, :counterpart_lookup
 
         def orphans_among(definitions, domain:)
           definitions.select do |definition|
@@ -438,6 +508,10 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart < RuboCop::C
 
         def conventional_bang_method?(definition)
           definition.bang_method? && !definition.method?(:!)
+        end
+
+        def counterparts
+          @counterparts ||= counterpart_lookup.call
         end
 
         def plain_name_of(definition)

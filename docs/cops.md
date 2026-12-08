@@ -8,20 +8,22 @@ Every cop lives under the `Callbacksystems/` namespace and ships enabled. Each o
 |---|---|---|
 | [`Callbacksystems/ApplicationControllerMethodDefinition`](../lib/rubocop/cop/callbacksystems/application_controller_method_definition.rb) |  | Prohibits defining methods directly in ApplicationController. |
 | [`Callbacksystems/AssertWithExpectedArgument`](../lib/rubocop/cop/callbacksystems/assert_with_expected_argument.rb) |  | Flags a two-argument `assert` whose second argument is not a failure message. |
-| [`Callbacksystems/BodyOrder`](../lib/rubocop/cop/callbacksystems/body_order.rb) | yes | Orders a class body: mixins, constants, class declarations, state declarations, associations, delegates, macros, methods, nested classes. |
+| [`Callbacksystems/BodyOrder`](../lib/rubocop/cop/callbacksystems/body_order.rb) | yes | Orders mixins, declarations and macros before class method sections and standalone methods, with nested classes last. |
 | [`Callbacksystems/BuilderMethodParentheses`](../lib/rubocop/cop/callbacksystems/builder_method_parentheses.rb) | yes | Requires parentheses on builder method calls that take arguments. |
 | [`Callbacksystems/CollapseMultilineExpression`](../lib/rubocop/cop/callbacksystems/collapse_multiline_expression.rb) | yes | Collapses multiline expressions that fit on a single line. |
 | [`Callbacksystems/CommentBlockLength`](../lib/rubocop/cop/callbacksystems/comment_block_length.rb) |  | Limits how many lines a comment block takes. |
 | [`Callbacksystems/ComplexConditional`](../lib/rubocop/cop/callbacksystems/complex_conditional.rb) |  | Limits boolean operators in a conditional, so predicates get extracted. |
+| [`Callbacksystems/ConcernMethodCount`](../lib/rubocop/cop/callbacksystems/concern_method_count.rb) |  | Limits the number of methods introduced by a concern. |
 | [`Callbacksystems/ControllerTestResponseAssertion`](../lib/rubocop/cop/callbacksystems/controller_test_response_assertion.rb) |  | Requires every controller test that makes a request to assert the response. |
 | [`Callbacksystems/ControllerTestResponseFirstAssertion`](../lib/rubocop/cop/callbacksystems/controller_test_response_first_assertion.rb) |  | Requires the response assertion to come first after a request in controller tests. |
 | [`Callbacksystems/DataClump`](../lib/rubocop/cop/callbacksystems/data_clump.rb) |  | Detects parameter names that travel together across private methods and belong in an object of their own. |
 | [`Callbacksystems/DeclarativeMethodNaming`](../lib/rubocop/cop/callbacksystems/declarative_method_naming.rb) |  | Requires a value-returning method to be named for the value, not the action. |
 | [`Callbacksystems/DelegateRequiresPrivateOption`](../lib/rubocop/cop/callbacksystems/delegate_requires_private_option.rb) | yes | Requires `private: true` on a `delegate` that stands in the private section. |
-| [`Callbacksystems/EagerLoadingScopeNaming`](../lib/rubocop/cop/callbacksystems/eager_loading_scope_naming.rb) |  | Reserves `with_*` for eager loading scopes and requires specific association names. |
+| [`Callbacksystems/EagerLoadingScopeNaming`](../lib/rubocop/cop/callbacksystems/eager_loading_scope_naming.rb) |  | Reserves `with_*` for scopes that only eager load and requires specific association names. |
 | [`Callbacksystems/EarlyReturn`](../lib/rubocop/cop/callbacksystems/early_return.rb) |  | Allows a single guard clause on the first line as the only early exit. |
 | [`Callbacksystems/EmptyLineBeforeMethod`](../lib/rubocop/cop/callbacksystems/empty_line_before_method.rb) | yes | Requires an empty line before a method definition. |
 | [`Callbacksystems/EmptyLineBetweenSections`](../lib/rubocop/cop/callbacksystems/empty_line_between_sections.rb) | yes | Requires a blank line between two adjacent statements of different sections of a class body. |
+| [`Callbacksystems/EmptyLinesAroundConditionalBody`](../lib/rubocop/cop/callbacksystems/empty_lines_around_conditional_body.rb) | yes | Removes blank lines at the start and end of conditional branches. |
 | [`Callbacksystems/EmptyPrivateSection`](../lib/rubocop/cop/callbacksystems/empty_private_section.rb) | yes | Flags a `private` keyword that declares an empty section. |
 | [`Callbacksystems/ExpandedEmptyClassOrModule`](../lib/rubocop/cop/callbacksystems/expanded_empty_class_or_module.rb) | yes | Requires an empty class or module to keep its `end` on a line of its own. |
 | [`Callbacksystems/InlineMemoizedComputation`](../lib/rubocop/cop/callbacksystems/inline_memoized_computation.rb) |  | Requires the computation to be inlined in the method that memoizes it. |
@@ -32,23 +34,31 @@ Every cop lives under the `Callbacksystems/` namespace and ships enabled. Each o
 | [`Callbacksystems/NoAbbreviations`](../lib/rubocop/cop/callbacksystems/no_abbreviations.rb) |  | Requires full words in declared names, including CamelCase, while preserving Ruby and Rails vocabulary. |
 | [`Callbacksystems/NoAnemicDelegation`](../lib/rubocop/cop/callbacksystems/no_anemic_delegation.rb) |  | Flags a private method that only delegates to a freshly built object. |
 | [`Callbacksystems/NoAnemicRecord`](../lib/rubocop/cop/callbacksystems/no_anemic_record.rb) |  | Detects a hash literal of several fields read across methods, which reads better as a class. |
+| [`Callbacksystems/NoArel`](../lib/rubocop/cop/callbacksystems/no_arel.rb) |  | Prohibits direct use of Arel, including Arel.sql and Active Record methods that expose Arel objects. |
 | [`Callbacksystems/NoAssertSelect`](../lib/rubocop/cop/callbacksystems/no_assert_select.rb) |  | Prohibits `assert_select` in tests. |
 | [`Callbacksystems/NoBangMethodWithoutCounterpart`](../lib/rubocop/cop/callbacksystems/no_bang_method_without_counterpart.rb) |  | Prohibits a bang method without a non-bang counterpart. |
+| [`Callbacksystems/NoBusinessLogicInJobs`](../lib/rubocop/cop/callbacksystems/no_business_logic_in_jobs.rb) |  | Keeps selection and state changes on models rather than jobs. |
 | [`Callbacksystems/NoCallMethod`](../lib/rubocop/cop/callbacksystems/no_call_method.rb) |  | Prohibits defining a method named `call`, except for Rack middleware endpoints. |
 | [`Callbacksystems/NoCommentsInTestClassBody`](../lib/rubocop/cop/callbacksystems/no_comments_in_test_class_body.rb) |  | Prohibits comments in the direct body of a test class. |
 | [`Callbacksystems/NoConsecutiveAppends`](../lib/rubocop/cop/callbacksystems/no_consecutive_appends.rb) | yes | Collapses consecutive appends to one collection into a single `push`. |
 | [`Callbacksystems/NoCustomRouteActions`](../lib/rubocop/cop/callbacksystems/no_custom_route_actions.rb) |  | Keeps routes on the standard resource actions. |
+| [`Callbacksystems/NoDataChangesInSchemaMigrations`](../lib/rubocop/cop/callbacksystems/no_data_changes_in_schema_migrations.rb) |  | Keeps raw SQL and data writes out of schema migrations. |
 | [`Callbacksystems/NoDirectEagerLoading`](../lib/rubocop/cop/callbacksystems/no_direct_eager_loading.rb) |  | Keeps `preload`, `eager_load`, and `includes` inside `app/models` behind named scopes. |
 | [`Callbacksystems/NoEachWithEarlyReturn`](../lib/rubocop/cop/callbacksystems/no_each_with_early_return.rb) |  | Prefers `find` over an `each` block with a conditional early return. |
 | [`Callbacksystems/NoExplicitPublicModifier`](../lib/rubocop/cop/callbacksystems/no_explicit_public_modifier.rb) | yes | Prohibits the explicit `public` modifier. |
 | [`Callbacksystems/NoHashWithDefaultBlock`](../lib/rubocop/cop/callbacksystems/no_hash_with_default_block.rb) |  | Prefers declarative grouping over `Hash.new` with a default block. |
 | [`Callbacksystems/NoLocalVariableReturn`](../lib/rubocop/cop/callbacksystems/no_local_variable_return.rb) | yes | Prohibits returning a local variable as the last statement of a method. |
+| [`Callbacksystems/NoLowLevelPersistenceInControllers`](../lib/rubocop/cop/callbacksystems/no_low_level_persistence_in_controllers.rb) |  | Keeps low-level Active Record writes behind model operations. |
 | [`Callbacksystems/NoManualAccumulation`](../lib/rubocop/cop/callbacksystems/no_manual_accumulation.rb) |  | Prefers declarative collection methods over filling an empty array or hash inside `each`. |
+| [`Callbacksystems/NoMethodNamedAfterClass`](../lib/rubocop/cop/callbacksystems/no_method_named_after_class.rb) |  | Flags public instance method definitions that repeat the class name. |
 | [`Callbacksystems/NoMixedMemoization`](../lib/rubocop/cop/callbacksystems/no_mixed_memoization.rb) |  | Prohibits mixing memoization with other statements in the same method. |
+| [`Callbacksystems/NoModelErrorsOutsideValidation`](../lib/rubocop/cop/callbacksystems/no_model_errors_outside_validation.rb) |  | Keeps mutations of Active Model and Active Record errors in the validation lifecycle. |
 | [`Callbacksystems/NoNestedModulesInClasses`](../lib/rubocop/cop/callbacksystems/no_nested_modules_in_classes.rb) |  | Prohibits a module nested inside a class. |
 | [`Callbacksystems/NoNilAtEndOfMethod`](../lib/rubocop/cop/callbacksystems/no_nil_at_end_of_method.rb) |  | Prohibits a trailing `nil` at the end of a method. |
+| [`Callbacksystems/NoProcessActionOverride`](../lib/rubocop/cop/callbacksystems/no_process_action_override.rb) |  | Keeps controller lifecycle behavior in Rails callbacks. |
 | [`Callbacksystems/NoRedundantValidationName`](../lib/rubocop/cop/callbacksystems/no_redundant_validation_name.rb) |  | Requires a validation callback to name its condition without repeating `valid` or `validate`. |
 | [`Callbacksystems/NoRedundantWrapperMethod`](../lib/rubocop/cop/callbacksystems/no_redundant_wrapper_method.rb) |  | Flags a private method that only forwards to another call. |
+| [`Callbacksystems/NoRepeatedQueriesInStreamCallbacks`](../lib/rubocop/cop/callbacksystems/no_repeated_queries_in_stream_callbacks.rb) |  | Flags queries that run on every message received by a stream. |
 | [`Callbacksystems/NoSectionDividerComments`](../lib/rubocop/cop/callbacksystems/no_section_divider_comments.rb) | yes | Prohibits ASCII-art section divider comments. |
 | [`Callbacksystems/NoSendInTests`](../lib/rubocop/cop/callbacksystems/no_send_in_tests.rb) |  | Prohibits `send` and `__send__` in tests. |
 | [`Callbacksystems/NoServiceObjects`](../lib/rubocop/cop/callbacksystems/no_service_objects.rb) |  | Prohibits service object directories under `app/`. |
@@ -65,6 +75,7 @@ Every cop lives under the `Callbacksystems/` namespace and ships enabled. Each o
 | [`Callbacksystems/PreferClassForState`](../lib/rubocop/cop/callbacksystems/prefer_class_for_state.rb) |  | Detects a value threaded through many methods that reads better as class state. |
 | [`Callbacksystems/PreferClassNewForEmptyNestedClass`](../lib/rubocop/cop/callbacksystems/prefer_class_new_for_empty_nested_class.rb) | yes | Prefers a `Class.new` constant over a nested class with no body. |
 | [`Callbacksystems/PreferClassOverBuilderBlock`](../lib/rubocop/cop/callbacksystems/prefer_class_over_builder_block.rb) | yes | Prefers a class over a `Data.define`, `Struct.new`, or `Class.new` given a block. |
+| [`Callbacksystems/PreferDeclarativeValidations`](../lib/rubocop/cop/callbacksystems/prefer_declarative_validations.rb) |  | Prefers Rails validation macros for standard attribute checks. |
 | [`Callbacksystems/PreferDefaultArgument`](../lib/rubocop/cop/callbacksystems/prefer_default_argument.rb) |  | Prefers a default in the signature over a fallback assigned at the top of the method. |
 | [`Callbacksystems/PreferDelegate`](../lib/rubocop/cop/callbacksystems/prefer_delegate.rb) | yes | Prefers `delegate` over a method that only forwards to a same-named method. |
 | [`Callbacksystems/PreferDelegateOverInstanceVariableAssignment`](../lib/rubocop/cop/callbacksystems/prefer_delegate_over_instance_variable_assignment.rb) |  | Prefers `delegate` over an `initialize` assignment that mirrors a method call. |
@@ -75,8 +86,10 @@ Every cop lives under the `Callbacksystems/` namespace and ships enabled. Each o
 | [`Callbacksystems/PreferMethodOverLambda`](../lib/rubocop/cop/callbacksystems/prefer_method_over_lambda.rb) |  | Prefers a method over a lambda or proc held in a local that captures nothing from its method. |
 | [`Callbacksystems/PreferMethodOverVariable`](../lib/rubocop/cop/callbacksystems/prefer_method_over_variable.rb) |  | Prefers a method over a local variable that repeats the name it calls. |
 | [`Callbacksystems/PreferModuleForStaticClass`](../lib/rubocop/cop/callbacksystems/prefer_module_for_static_class.rb) |  | Prefers a module with `extend self` over a class holding only class-level code. |
+| [`Callbacksystems/PreferNamespaceOverPrefix`](../lib/rubocop/cop/callbacksystems/prefer_namespace_over_prefix.rb) |  | Uses a class or module declared in the same directory as a namespace instead of repeating its name as a prefix. |
 | [`Callbacksystems/PreferOrdinalArrayAccess`](../lib/rubocop/cop/callbacksystems/prefer_ordinal_array_access.rb) | yes | Prefers an ordinal method such as `first` over a numeric array index. |
 | [`Callbacksystems/PreferPositiveWrap`](../lib/rubocop/cop/callbacksystems/prefer_positive_wrap.rb) | yes | Prefers wrapping the happy path in `if` over a leading negative guard. |
+| [`Callbacksystems/PreferResourcefulRoutes`](../lib/rubocop/cop/callbacksystems/prefer_resourceful_routes.rb) |  | Groups equivalent collection routes in a resource declaration. |
 | [`Callbacksystems/PreferSquish`](../lib/rubocop/cop/callbacksystems/prefer_squish.rb) | yes | Prefers `squish` over stripping and collapsing whitespace by hand. |
 | [`Callbacksystems/PreferStringifyKeys`](../lib/rubocop/cop/callbacksystems/prefer_stringify_keys.rb) | yes | Prefers `stringify_keys` over `transform_keys(&:to_s)`. |
 | [`Callbacksystems/PreferSymbolizeKeys`](../lib/rubocop/cop/callbacksystems/prefer_symbolize_keys.rb) | yes | Prefers `symbolize_keys` over `transform_keys(&:to_sym)`. |
@@ -90,6 +103,7 @@ Every cop lives under the `Callbacksystems/` namespace and ships enabled. Each o
 | [`Callbacksystems/RedundantConcernExtend`](../lib/rubocop/cop/callbacksystems/redundant_concern_extend.rb) | yes | Flags an unnecessary `extend ActiveSupport::Concern`. |
 | [`Callbacksystems/RedundantConstantFreeze`](../lib/rubocop/cop/callbacksystems/redundant_constant_freeze.rb) | yes | Flags a `freeze` on a constant assignment. |
 | [`Callbacksystems/RedundantConstantNamespace`](../lib/rubocop/cop/callbacksystems/redundant_constant_namespace.rb) | yes | Flags a constant reference that repeats the namespace it is written inside. |
+| [`Callbacksystems/RedundantTableNameAssignment`](../lib/rubocop/cop/callbacksystems/redundant_table_name_assignment.rb) |  | Flags an explicit table name that follows standard Rails inflections. |
 | [`Callbacksystems/ReflowComments`](../lib/rubocop/cop/callbacksystems/reflow_comments.rb) | yes | Refills a comment block wrapped short of the maximum line length. |
 | [`Callbacksystems/RepeatedFixtureInTests`](../lib/rubocop/cop/callbacksystems/repeated_fixture_in_tests.rb) |  | Requires a fixture used by several tests to move to `setup`. |
 | [`Callbacksystems/RestrictedControllerActions`](../lib/rubocop/cop/callbacksystems/restricted_controller_actions.rb) |  | Restricts a controller to the seven standard Rails actions. |

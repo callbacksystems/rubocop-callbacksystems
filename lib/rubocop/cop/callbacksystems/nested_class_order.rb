@@ -37,11 +37,16 @@
 #   end
 #
 class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksystems::Base
-  include RuboCop::Callbacksystems::ProjectIndex::Support
+  include RuboCop::Callbacksystems::ClassStructure::SourceAnalysis
   extend RuboCop::Cop::AutoCorrector
 
   def on_new_investigation
-    report_each Bodies.new(processed_source, constant_references:) if project_index_reliable?
+    super
+    if project_index_complete?
+      report_each Bodies.new \
+        processed_source, constant_references:, reflection: project_reflection,
+        hooks: definition_hooks, inheritance_hooks: project_inheritance_hooks
+    end
   end
 
   private
@@ -52,19 +57,22 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
     class Bodies
       include RuboCop::Callbacksystems::Helpers
 
-      def initialize(processed_source, constant_references:)
+      def initialize(processed_source, constant_references:, reflection:, hooks:, inheritance_hooks:)
         @processed_source = processed_source
         @constant_references = constant_references
+        @reflection = reflection
+        @hooks = hooks
+        @inheritance_hooks = inheritance_hooks
       end
 
       def each_offense(&block)
         runs.each do |run|
-          NestedClasses.new(run, processed_source, constant_references:, permit:).each_offense(&block)
+          analysis_for(run).each_offense(&block)
         end
       end
 
       private
-        attr_reader :processed_source, :constant_references
+        attr_reader :processed_source, :constant_references, :reflection, :hooks, :inheritance_hooks
 
         def runs
           @runs ||= definition_nodes_in(processed_source.ast).flat_map { runs_of(it) }.select(&:many?)
@@ -80,6 +88,13 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
           node.type?(:class, :module) && node.body.present?
         end
 
+        def analysis_for(run)
+          NestedClasses.new(run, processed_source, constant_references:, reflection:, permit:) do
+            !hooks.observable_for?(enclosing_definition_of(run.first)) &&
+              run.none? { inheritance_hooks.observes_definition_of?(it) }
+          end
+        end
+
         def permit
           @permit ||= RuboCop::Callbacksystems::Autocorrection::RewritePermit.new
         end
@@ -89,11 +104,13 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
     class NestedClasses
       MESSAGE = "Class `%<expected>s` should be defined before `%<actual>s`, since it names it."
 
-      def initialize(nodes, processed_source, constant_references:, permit:)
+      def initialize(nodes, processed_source, constant_references:, reflection:, permit:, &allow_correction)
         @nodes = nodes
         @processed_source = processed_source
         @constant_references = constant_references
+        @reflection = reflection
         @permit = permit
+        @allow_correction = allow_correction
       end
 
       def each_offense
@@ -101,11 +118,10 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
       end
 
       private
-        attr_reader :nodes, :processed_source, :constant_references, :permit
-        delegate :rewrite, to: :statement_run, private: true
+        attr_reader :nodes, :processed_source, :constant_references, :reflection, :permit, :allow_correction
 
         def reportable?
-          analyzable? && ordered_safely?
+          analyzable? && ordered_safely? && stable_dependencies?
         end
 
         # Reopening gives one declaration several load positions, so no single reference order can place it truthfully.
@@ -166,9 +182,14 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
           @canonical_positions ||= canonical_order.each_with_index.to_h
         end
 
+        def stable_dependencies?
+          reflection.bindings_known?(identities) &&
+            reflection.dependency_evidence(nodes, source: processed_source, names: identities) == :known &&
+            classes.all? { it.bindings_known_with?(reflection, identities:) }
+        end
+
         def offense
-          RuboCop::Callbacksystems::Offense.new(nodes[divergence.index], message,
-            correcting: correctable?) { rewrite(it) }
+          RuboCop::Callbacksystems::Offense.new(nodes[divergence.index], message, &correction)
         end
 
         def message
@@ -183,13 +204,8 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
           @classes_by_identity ||= classes.index_by(&:identity)
         end
 
-        def correctable?
-          uninterrupted? && statement_run.reorderable? && permit.claim
-        end
-
-        # A comment unattached to either class is an intentional boundary, not source for a sortable run.
-        def uninterrupted?
-          classes.each_cons(2).none? { |above, below| above.range.end.join(below.range.begin).source.strip.present? }
+        def correction
+          statement_run.correction(permit:) if allow_correction.call
         end
 
         def statement_run
@@ -200,6 +216,8 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
 
     class NestedClass
       include RuboCop::Callbacksystems::Helpers
+
+      attr_reader :node
 
       delegate :range, :source, :contains_tooling_comment?, to: :block
 
@@ -218,7 +236,7 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
       end
 
       def identity
-        declaration&.name
+        declaration.name
       end
 
       def uniquely_declared?
@@ -229,8 +247,15 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
         referenced_identities_of(superclass_constants + constants.reject { enclosing_method_of(it).present? })
       end
 
+      def bindings_known_with?(reflection, identities:)
+        constants.all? do |constant|
+          identity = constant_references.referenced_declaration_for(constant)&.name
+          identities.exclude?(identity) || lookup_known?(constant, reflection:, identity:)
+        end
+      end
+
       private
-        attr_reader :node, :processed_source, :constant_references
+        attr_reader :processed_source, :constant_references
 
         def block
           @block ||= RuboCop::Callbacksystems::Source::StatementWithComments.new(node, processed_source)
@@ -250,6 +275,13 @@ class RuboCop::Cop::Callbacksystems::NestedClassOrder < RuboCop::Cop::Callbacksy
 
         def superclass_constants
           node.class_type? && node.parent_class ? node.parent_class.each_node(:const).to_a : []
+        end
+
+        def lookup_known?(constant, reflection:, identity:)
+          reflection.lookup_known? \
+            [ identity ],
+            scopes: constant.absolute? ? [] : constant_references.lexical_declarations_at(constant),
+            first_components: [ constant.const_name.split("::").first ]
         end
     end
 end

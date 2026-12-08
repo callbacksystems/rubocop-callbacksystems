@@ -47,6 +47,25 @@ class AutocorrectIntegrationTest < ActiveSupport::TestCase
     assert_equal corrected, File.binread(@source)
   end
 
+  test "falls back to Ruby 4.0 and detects Ruby 4.1 in either installation mode" do
+    file = create_file("dispatch.rb", "def dispatch(value,)\n  value\nend\n")
+    options = [ "--only", "Lint/Syntax", "--cache", "false", file ]
+    output, error, status = rubocop.run(*options)
+
+    assert_equal 1, status.exitstatus, error
+    assert_includes output, "Using Ruby 4.0 parser"
+
+    create_file ".ruby-version", "4.1.0\n"
+    output, error, status = rubocop.run(*options)
+
+    assert_predicate status, :success?, "#{output}\n#{error}"
+
+    create_file ".rubocop.yml", "inherit_gem: { rubocop-callbacksystems: rubocop.yml }"
+    output, error, status = rubocop.run(*options)
+
+    assert_predicate status, :success?, "#{output}\n#{error}"
+  end
+
   test "a correction does not leave project-index diagnostics one run behind" do
     source = create_file "lib/container.rb", <<~RUBY
       class Container
@@ -85,6 +104,52 @@ class AutocorrectIntegrationTest < ActiveSupport::TestCase
     assert_empty second_error
     assert_includes second_output, "Callbacksystems/UnusedPrivateMethodInNestedClass"
     assert_includes output, "Callbacksystems/UnusedPrivateMethodInNestedClass"
+  end
+
+  test "class method sections converge with declaration and method invocation ordering" do
+    source = create_file "ordered.rb", <<~RUBY
+      class Ordered
+        def finish
+          :done
+        end
+
+        def start
+          finish
+        end
+
+        class << self
+          def build
+            new
+          end
+        end
+
+        VALUE = 42
+      end
+    RUBY
+    cops = "Callbacksystems/BodyOrder,Callbacksystems/MethodInvocationOrder"
+    output, error, status = rubocop.run "-A", "--only", cops, "--cache", "false", source
+    corrected = <<~RUBY
+      class Ordered
+        VALUE = 42
+
+        class << self
+          def build
+            new
+          end
+        end
+
+        def start
+          finish
+        end
+
+        def finish
+          :done
+        end
+      end
+    RUBY
+
+    assert_predicate status, :success?, "#{output}\n#{error}"
+    assert_equal corrected, File.read(source)
   end
 
   private

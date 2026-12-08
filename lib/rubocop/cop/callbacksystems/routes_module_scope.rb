@@ -26,7 +26,7 @@ class RuboCop::Cop::Callbacksystems::RoutesModuleScope < RuboCop::Cop::Callbacks
     if routes_file?(processed_source.file_path)
       @source_comments = RuboCop::Callbacksystems::Source::Comments.for(processed_source)
       @statement_positions = StatementPositions.new
-      repeated_route_groups.each { report_each RouteGroup.new(it, source_comments:, statement_positions:) }
+      repeated_route_groups.each { report_each Route::Group.new(it, source_comments:, statement_positions:) }
     end
   end
 
@@ -46,37 +46,6 @@ class RuboCop::Cop::Callbacksystems::RoutesModuleScope < RuboCop::Cop::Callbacks
     def route_calls
       RuboCop::Callbacksystems::Execution::Immediate.new(processed_source.ast).nodes_of_type(:send)
         .select { bare_send?(it) && ROUTE_METHODS.include?(it.method_name) }
-    end
-
-    # Routes repeating one `module:`, where only the first offense carries the correction that rewrites the whole run.
-    class RouteGroup
-      MESSAGE = "Extract repeated `module: %<module>s` to a `scope module: %<module>s do` block."
-
-      def initialize(routes, source_comments:, statement_positions:)
-        @routes = routes
-        @source_comments = source_comments
-        @statement_positions = statement_positions
-      end
-
-      def each_offense
-        yield offense_for(routes.first, correcting: consolidation.applicable?)
-        routes.drop(1).each { yield offense_for(it, correcting: false) }
-      end
-
-      private
-        attr_reader :routes, :source_comments, :statement_positions
-
-        def offense_for(route, correcting:)
-          RuboCop::Callbacksystems::Offense.new(route.node, message_for(route), correcting:) { consolidation.rewrite(it) }
-        end
-
-        def message_for(route)
-          format(MESSAGE, module: route.module_value)
-        end
-
-        def consolidation
-          @consolidation ||= Consolidation.new(routes, source_comments:, statement_positions:)
-        end
     end
 
     # One group of routes rewritten as a `scope module:` block, when they sit together with no comment among them.
@@ -331,6 +300,37 @@ class RuboCop::Cop::Callbacksystems::RoutesModuleScope < RuboCop::Cop::Callbacks
 
         def after_module
           node.source_range.with(begin_pos: module_gap.end_pos)
+        end
+
+        # Routes sharing a module. The first offense carries the correction for the whole run.
+        class Group
+          MESSAGE = "Extract repeated `module: %<module>s` to a `scope module: %<module>s do` block."
+
+          def initialize(routes, source_comments:, statement_positions:)
+            @routes = routes
+            @source_comments = source_comments
+            @statement_positions = statement_positions
+          end
+
+          def each_offense
+            yield offense_for(routes.first, correcting: consolidation.applicable?)
+            routes.drop(1).each { yield offense_for(it, correcting: false) }
+          end
+
+          private
+            attr_reader :routes, :source_comments, :statement_positions
+
+            def offense_for(route, correcting:)
+              RuboCop::Callbacksystems::Offense.new(route.node, message_for(route), correcting:) { consolidation.rewrite(it) }
+            end
+
+            def message_for(route)
+              format(MESSAGE, module: route.module_value)
+            end
+
+            def consolidation
+              @consolidation ||= Consolidation.new(routes, source_comments:, statement_positions:)
+            end
         end
     end
 end

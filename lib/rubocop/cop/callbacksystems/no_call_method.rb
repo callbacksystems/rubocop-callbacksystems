@@ -48,12 +48,8 @@ class RuboCop::Cop::Callbacksystems::NoCallMethod < RuboCop::Cop::Callbacksystem
         attr_reader :node
 
         def rack_protocol?
-          direct_method_definition?(node) && instance_method? && parameter_names_of(node) == [ "env" ] &&
+          direct_instance_method?(node) && parameter_names_of(node) == [ "env" ] &&
             rack_middleware_class?
-        end
-
-        def instance_method?
-          RuboCop::Callbacksystems::Methods::Domain.new(node).scope == :instance
         end
 
         def rack_middleware_class?

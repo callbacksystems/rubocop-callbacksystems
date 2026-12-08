@@ -105,7 +105,7 @@ class RuboCop::Cop::Callbacksystems::DataClump < RuboCop::Cop::Callbacksystems::
         attr_reader :node, :limits
 
         def clumps
-          SignatureGroup.new(signatures, limits).clumps
+          Signature::Group.new(signatures, limits).clumps
         end
 
         def signatures
@@ -125,45 +125,8 @@ class RuboCop::Cop::Callbacksystems::DataClump < RuboCop::Cop::Callbacksystems::
         end
 
         def recursion_subject_names_of(method_node)
-          RuboCop::Callbacksystems::Execution::Immediate.new(method_node.body).nodes_of_type(:send, :csend)
+          RuboCop::Callbacksystems::Execution::Immediate.new(method_node.body).sends
             .flat_map { recursion_subjects_in(it) }
-        end
-    end
-
-    # Reads a method group's shared names as connected components, each its own hidden object.
-    class SignatureGroup
-      MIN_SHARING_METHODS = 2
-
-      def initialize(signatures, limits)
-        @signatures = signatures
-        @limits = limits
-      end
-
-      def clumps
-        candidates.select { limits.reached_by?(it) }
-      end
-
-      private
-        attr_reader :signatures, :limits
-
-        def candidates
-          graph.map { clump_for(it) }
-        end
-
-        def graph
-          Graph.new(shared_names, signatures)
-        end
-
-        def shared_names
-          name_counts.select { |_, count| count >= MIN_SHARING_METHODS }.keys
-        end
-
-        def name_counts
-          signatures.flat_map(&:names).tally
-        end
-
-        def clump_for(names)
-          Clump.new(signatures.select { it.counts_toward?(names) }, names)
         end
     end
 
@@ -309,6 +272,44 @@ class RuboCop::Cop::Callbacksystems::DataClump < RuboCop::Cop::Callbacksystems::
       def sorted_names
         @sorted_names ||= names.sort
       end
+
+      private
+        # Reads a method group's shared names as connected components, each its own hidden object.
+        class Group
+          MIN_SHARING_METHODS = 2
+
+          def initialize(signatures, limits)
+            @signatures = signatures
+            @limits = limits
+          end
+
+          def clumps
+            candidates.select { limits.reached_by?(it) }
+          end
+
+          private
+            attr_reader :signatures, :limits
+
+            def candidates
+              graph.map { clump_for(it) }
+            end
+
+            def graph
+              Graph.new(shared_names, signatures)
+            end
+
+            def shared_names
+              name_counts.select { |_, count| count >= MIN_SHARING_METHODS }.keys
+            end
+
+            def name_counts
+              signatures.flat_map(&:names).tally
+            end
+
+            def clump_for(names)
+              Clump.new(signatures.select { it.counts_toward?(names) }, names)
+            end
+        end
     end
 
     # The thresholds mirror the JS rule no-data-clump, so the two configs agree on what qualifies.

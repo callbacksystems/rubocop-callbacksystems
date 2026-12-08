@@ -42,10 +42,18 @@ class RuboCop::Callbacksystems::Methods::DefinitionsTest < ActiveSupport::TestCa
     RUBY
   end
 
-  test "each skips a scope whose first argument is not a symbol" do
-    assert_empty method_names(<<~RUBY)
+  test "each normalizes a string scope name to a symbol" do
+    assert_equal %i[ published ], method_names(<<~RUBY)
       class Article
         scope "published", -> { where(published: true) }
+      end
+    RUBY
+  end
+
+  test "each skips a scope with a dynamic name" do
+    assert_empty method_names(<<~RUBY)
+      class Article
+        scope filter_name, -> { where(published: true) }
       end
     RUBY
   end

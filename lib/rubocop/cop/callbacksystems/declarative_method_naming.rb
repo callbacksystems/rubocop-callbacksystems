@@ -340,7 +340,7 @@ class RuboCop::Cop::Callbacksystems::DeclarativeMethodNaming < RuboCop::Cop::Cal
         end
 
         def receiver_constant
-          @receiver_constant ||= constant_name_of(node.receiver)&.delete_prefix("::")
+          @receiver_constant ||= unrooted_constant_name_of(node.receiver)
         end
 
         def performs_filesystem_io?

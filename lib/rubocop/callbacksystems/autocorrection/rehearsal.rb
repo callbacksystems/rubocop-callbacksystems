@@ -10,7 +10,7 @@ class RuboCop::Callbacksystems::Autocorrection::Rehearsal
   end
 
   def parses?
-    prism_parser? ? parsed_rewrite.success? : processed_rewrite.valid_syntax?
+    parsed_rewrite.success?
   end
 
   def keeps_comments?
@@ -20,31 +20,15 @@ class RuboCop::Callbacksystems::Autocorrection::Rehearsal
   private
     attr_reader :correction, :processed_source
 
-    def prism_parser?
-      processed_source.parser_engine == :parser_prism
-    end
-
     def parsed_rewrite
       @parsed_rewrite ||= Prism.parse \
-        rewritten,
+        corrector.rewrite,
         filepath: processed_source.path,
         version: processed_source.ruby_version.to_s
     end
 
-    def rewritten
-      @rewritten ||= corrector.rewrite
-    end
-
     def corrector
       @corrector ||= RuboCop::Cop::Corrector.new(processed_source).tap { correction.call(it) }
-    end
-
-    def processed_rewrite
-      @processed_rewrite ||= RuboCop::ProcessedSource.new \
-        rewritten,
-        processed_source.ruby_version,
-        processed_source.path,
-        parser_engine: processed_source.parser_engine
     end
 
     def comment_counts
@@ -52,14 +36,6 @@ class RuboCop::Callbacksystems::Autocorrection::Rehearsal
     end
 
     def rewritten_comment_counts
-      @rewritten_comment_counts ||= rewritten_comment_texts.tally
-    end
-
-    def rewritten_comment_texts
-      if prism_parser?
-        parsed_rewrite.comments.map { it.location.slice }
-      else
-        processed_rewrite.comments.map(&:text)
-      end
+      @rewritten_comment_counts ||= parsed_rewrite.comments.map { it.location.slice }.tally
     end
 end

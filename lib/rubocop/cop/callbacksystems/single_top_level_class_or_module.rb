@@ -144,7 +144,7 @@ class RuboCop::Cop::Callbacksystems::SingleTopLevelClassOrModule < RuboCop::Cop:
             end
 
             def class_new_builder?
-              builder_call&.method?(:new) && core_constant?(builder_call.receiver) &&
+              builder_call.method?(:new) && core_constant?(builder_call.receiver) &&
                 builder_call.receiver.short_name == :Class
             end
 

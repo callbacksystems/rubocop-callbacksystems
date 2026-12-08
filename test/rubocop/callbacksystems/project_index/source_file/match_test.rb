@@ -1,6 +1,6 @@
 require "test_helper"
 
-class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatchTest < ActiveSupport::TestCase
+class RuboCop::Callbacksystems::ProjectIndex::SourceFile::MatchTest < ActiveSupport::TestCase
   include TemporaryProject
 
   test "for accepts the indexed contents" do
@@ -16,8 +16,8 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatchTest < ActiveSuppor
     reads = 0
 
     with_counted_binread(-> { reads += 1 }) do
-      assert RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
-      assert RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      assert RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
+      assert RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
     end
 
     assert_equal 1, reads
@@ -34,10 +34,10 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatchTest < ActiveSuppor
     reads = 0
 
     with_counted_binread(-> { reads += 1 }) do
-      assert RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      assert RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
       File.rename(replacement, path)
 
-      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
     end
 
     assert_equal 2, reads
@@ -51,9 +51,9 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatchTest < ActiveSuppor
     reads = 0
 
     with_counted_binread(-> { reads += 1 }) do
-      assert RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      assert RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
 
-      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(changed_source)
+      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(changed_source)
     end
 
     assert_equal 2, reads
@@ -84,11 +84,11 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatchTest < ActiveSuppor
     reads = 0
 
     with_counted_binread(-> { reads += 1 }) do
-      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
-      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
+      assert_not RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
       File.write(path, "class Changed; end\n")
 
-      assert RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      assert RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
     end
 
     assert_equal 2, reads
@@ -98,7 +98,7 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatchTest < ActiveSuppor
     def source_matches?(path:, source:)
       processed_source = RuboCop::ProcessedSource.new(source, RUBY_VERSION.to_f, path)
 
-      RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch.for(processed_source)
+      RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match.for(processed_source)
     end
 
     def with_counted_binread(counter)

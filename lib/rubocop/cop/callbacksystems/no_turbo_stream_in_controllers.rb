@@ -32,6 +32,8 @@
 #   <%= turbo_stream.replace @message, partial: "messages/form" %>
 #
 class RuboCop::Cop::Callbacksystems::NoTurboStreamInControllers < RuboCop::Cop::Callbacksystems::Base
+  include RuboCop::Callbacksystems::ClassStructure::SourceAnalysis
+
   MESSAGE = "Build the Turbo Stream in a `.turbo_stream.erb` view instead of calling `turbo_stream.%<method>s` in " \
     "the controller."
 
@@ -43,7 +45,7 @@ class RuboCop::Cop::Callbacksystems::NoTurboStreamInControllers < RuboCop::Cop::
 
   private
     def turbo_stream_builder_call?(node)
-      controller_file?(processed_source.file_path) && turbo_stream_builder?(node.receiver)
+      turbo_stream_builder?(node.receiver) && controller_code?(node)
     end
 
     def turbo_stream_builder?(receiver)

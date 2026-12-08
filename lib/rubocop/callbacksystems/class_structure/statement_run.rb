@@ -1,5 +1,5 @@
 # Statements written together with nothing between them, rewritten into the order given when every one has a place in
-# it. The block names each statement the way the order does, and a statement answers `range` and `source`.
+# it. The block names each statement the way the order does. A statement supplies its AST node, range and source.
 class RuboCop::Callbacksystems::ClassStructure::StatementRun
   include RuboCop::Callbacksystems::Helpers
 
@@ -14,7 +14,12 @@ class RuboCop::Callbacksystems::ClassStructure::StatementRun
   end
 
   def reorderable?
-    ordered != statements && statements.none?(&:contains_tooling_comment?)
+    ordered != statements && preserves_result? && uninterrupted_statements?(statements) &&
+      statements.none?(&:contains_tooling_comment?)
+  end
+
+  def correction(permit:)
+    method(:rewrite) if reorderable? && permit.claim
   end
 
   private
@@ -30,6 +35,11 @@ class RuboCop::Callbacksystems::ClassStructure::StatementRun
 
     def positions
       @positions ||= order.each_with_index.reverse_each.to_h
+    end
+
+    def preserves_result?
+      RuboCop::Callbacksystems::Execution::DiscardedExpression.result_preserved? \
+        statements.last.node, replacement: ordered.last.node
     end
 
     def range

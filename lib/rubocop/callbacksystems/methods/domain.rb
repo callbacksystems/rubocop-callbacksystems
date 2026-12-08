@@ -26,6 +26,15 @@ class RuboCop::Callbacksystems::Methods::Domain
     @identity ||= singleton_path.freeze
   end
 
+  def lexical_identity
+    @lexical_identity ||= lexical_singleton_classes.map { singleton_class_identity(it) }.freeze
+  end
+
+  def lexical_singleton_classes
+    @lexical_singleton_classes ||= domain_node.each_ancestor(:sclass, :class, :module)
+      .take_while(&:sclass_type?).reverse.freeze
+  end
+
   private
     attr_reader :node
 
@@ -44,17 +53,7 @@ class RuboCop::Callbacksystems::Methods::Domain
     end
 
     def singleton_path
-      lexical_singleton_classes.reverse_each.map { singleton_class_identity(it) }.tap do |path|
-        path << explicit_singleton_identity if explicit_singleton?
-      end
-    end
-
-    def lexical_singleton_classes
-      domain_node.each_ancestor(:sclass, :class, :module).take_while { !it.type?(:class, :module) }.to_a
-    end
-
-    def singleton_class_identity(singleton_class)
-      singleton_class.children.first.self_type? ? :self : [ :expression, singleton_class.source_range.begin_pos ]
+      explicit_singleton? ? [ *lexical_identity, explicit_singleton_identity ] : lexical_identity
     end
 
     def explicit_singleton?
@@ -73,5 +72,9 @@ class RuboCop::Callbacksystems::Methods::Domain
       else
         :self
       end
+    end
+
+    def singleton_class_identity(singleton_class)
+      singleton_class.children.first.self_type? ? :self : [ :expression, singleton_class.source_range.begin_pos ]
     end
 end

@@ -32,6 +32,8 @@ class RuboCop::Callbacksystems::ClassStructure::StatementRank
         NESTED_CLASS
       elsif statement.casgn_type?
         value_name? ? VALUE : CLASS_DECLARATION
+      elsif concern_class_methods_block?(statement)
+        METHOD
       end
     end
 

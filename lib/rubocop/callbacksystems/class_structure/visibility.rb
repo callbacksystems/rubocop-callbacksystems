@@ -31,9 +31,14 @@ class RuboCop::Callbacksystems::ClassStructure::Visibility
     statement_index_at(node)&.then { transitions[it] } || transitions.last
   end
 
-  def assignment_after(node, singleton:)
-    assignments.fetch([ singleton ? :singleton : :instance, node.method_name ], []).last&.then do |assignment|
-      assignment if assignment.position >= node.source_range.end_pos
+  def assignment_after(node, singleton:, before: nil)
+    span = node.source_range.end_pos...(before&.source_range&.begin_pos)
+    assignment_for(node.method_name, singleton:, span:)
+  end
+
+  def assignment_for(name, singleton:, span: 0..)
+    assignments.fetch([ singleton ? :singleton : :instance, name ], []).rfind do |assignment|
+      span.cover?(assignment.position)
     end
   end
 
@@ -79,6 +84,6 @@ class RuboCop::Callbacksystems::ClassStructure::Visibility
     end
 
     def named_level_of(statement)
-      NAMED_LEVELS[statement.method_name] if bare_send?(statement)
+      NAMED_LEVELS[statement.method_name] if call_on_self?(statement)
     end
 end

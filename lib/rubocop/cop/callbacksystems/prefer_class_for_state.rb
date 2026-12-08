@@ -421,7 +421,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassForState < RuboCop::Cop::Callbac
       end
 
       def result_for(flow)
-        results[flow] ||= ReachabilityWalk.new(flow, self).result
+        results[flow] ||= Walk.new(flow, self).result
       end
 
       def edges_for(flow)
@@ -432,62 +432,62 @@ class RuboCop::Cop::Callbacksystems::PreferClassForState < RuboCop::Cop::Callbac
 
       private
         attr_reader :index, :edges
-    end
 
-    # An iterative walk of the graph rooted at one value flow.
-    class ReachabilityWalk
-      def initialize(root, reachability)
-        @root = root
-        @reachability = reachability
-        @stack = []
-        @visiting = {}.compare_by_identity
-      end
-
-      def result
-        start(root)
-        advance until stack.empty?
-        results.fetch(root)
-      end
-
-      private
-        attr_reader :root, :reachability, :stack, :visiting
-
-        delegate :edges_for, :results, to: :reachability, private: true
-        delegate :edge, to: :frame, private: true
-
-        def start(flow)
-          visiting[flow] = true
-          stack << FlowFrame.new(flow, edges_for(flow))
-        end
-
-        def advance
-          if frame.complete?
-            finish
-          elsif edge.target.nil?
-            frame.absorb
-          else
-            advance_to_target
+        # An iterative walk of the graph rooted at one value flow.
+        class Walk
+          def initialize(root, reachability)
+            @root = root
+            @reachability = reachability
+            @stack = []
+            @visiting = {}.compare_by_identity
           end
-        end
 
-        def frame
-          stack.last
-        end
-
-        def finish
-          results[frame.flow] = frame.result
-          visiting.delete(frame.flow)
-          stack.pop
-        end
-
-        def advance_to_target
-          if results.key?(edge.target)
-            frame.absorb(results.fetch(edge.target))
-          elsif visiting.key?(edge.target)
-            frame.absorb(cyclic: true)
-          else
-            start(edge.target)
+          def result
+            start(root)
+            advance until stack.empty?
+            results.fetch(root)
           end
+
+          private
+            attr_reader :root, :reachability, :stack, :visiting
+
+            delegate :edges_for, :results, to: :reachability, private: true
+            delegate :edge, to: :frame, private: true
+
+            def start(flow)
+              visiting[flow] = true
+              stack << FlowFrame.new(flow, edges_for(flow))
+            end
+
+            def advance
+              if frame.complete?
+                finish
+              elsif edge.target.nil?
+                frame.absorb
+              else
+                advance_to_target
+              end
+            end
+
+            def frame
+              stack.last
+            end
+
+            def finish
+              results[frame.flow] = frame.result
+              visiting.delete(frame.flow)
+              stack.pop
+            end
+
+            def advance_to_target
+              if results.key?(edge.target)
+                frame.absorb(results.fetch(edge.target))
+              elsif visiting.key?(edge.target)
+                frame.absorb(cyclic: true)
+              else
+                start(edge.target)
+              end
+            end
         end
     end
 

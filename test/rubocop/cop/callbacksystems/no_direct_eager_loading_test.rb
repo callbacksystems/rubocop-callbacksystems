@@ -13,6 +13,22 @@ class RuboCop::Cop::Callbacksystems::NoDirectEagerLoadingTest < CopTestCase
     RUBY
   end
 
+  test "reports reflected eager loading and preserves an explicitly defined homonym" do
+    assert_offense <<~RUBY, count: 2, file: "app/controllers/users_controller.rb"
+      class Panel
+        def self.preload(data) = data
+      end
+
+      class UsersController < ApplicationController
+        def index
+          User.public_send(:includes, :posts)
+          User.method(:preload).call(:posts)
+          Panel.public_send(:preload, :widgets)
+        end
+      end
+    RUBY
+  end
+
   test "registers offense for preload in controller" do
     assert_offense <<~RUBY, file: "app/controllers/users_controller.rb"
       class UsersController < ApplicationController

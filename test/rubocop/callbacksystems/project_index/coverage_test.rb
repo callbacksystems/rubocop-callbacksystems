@@ -58,6 +58,27 @@ class RuboCop::Callbacksystems::ProjectIndex::CoverageTest < ActiveSupport::Test
     assert_not RuboCop::Callbacksystems::ProjectIndex::Coverage.complete?(index)
   end
 
+  test "register_view preserves the original graph and its missing files" do
+    coverage = RuboCop::Callbacksystems::ProjectIndex::Coverage
+    path = create_file("lib/example.rb", "class Example; end")
+    dependency = project.path_of("lib/dependency.rb")
+    original = raw_index_for(path)
+    unregistered = raw_index_for(path)
+
+    coverage.register(original, paths: [ path, dependency ])
+    omitted = raw_index_for(path)
+    coverage.register_view(omitted, based_on: original, files: indexed_files_in(omitted))
+    create_file "lib/dependency.rb", "class Dependency; end"
+    restored = raw_index_for(path, dependency)
+    coverage.register_view(restored, based_on: omitted, files: indexed_files_in(restored))
+    coverage.register_view(unregistered, based_on: unregistered, files: indexed_files_in(unregistered))
+
+    assert_not coverage.complete?(original)
+    assert_not coverage.complete?(omitted)
+    assert coverage.complete?(restored)
+    assert_not coverage.complete?(unregistered)
+  end
+
   test "complete? rejects a document that cannot be transcoded" do
     source = "# encoding: ASCII-8BIT\nVALUE = \"\xFF\"\n".b
     path = create_file("lib/binary.rb", source)
@@ -75,6 +96,16 @@ class RuboCop::Callbacksystems::ProjectIndex::CoverageTest < ActiveSupport::Test
     assert_not RuboCop::Callbacksystems::ProjectIndex::Coverage.complete?(index)
   end
 
+  test "complete? rejects a graph whose supplemental sources cannot be resolved" do
+    path = create_file("Gemfile", "class OutsideGlob; end\n")
+    index = raw_index_for(path)
+    index.define_singleton_method(:resolve) { raise "could not resolve the new source" }
+
+    RuboCop::Callbacksystems::ProjectIndex::Coverage.register(index, paths: [ path ])
+
+    assert_not RuboCop::Callbacksystems::ProjectIndex::Coverage.complete?(index)
+  end
+
   private
     def raw_index_for(*paths)
       flunk("Expected Rubydex to be available") unless RuboCop::ProjectIndexLoader.available?
@@ -83,6 +114,10 @@ class RuboCop::Callbacksystems::ProjectIndex::CoverageTest < ActiveSupport::Test
         index.index_all(paths)
         index.resolve
       end
+    end
+
+    def indexed_files_in(index)
+      RuboCop::Callbacksystems::ProjectIndex::SourceFile.indexed_in(index)
     end
 
     class IndexWithCountedDocuments

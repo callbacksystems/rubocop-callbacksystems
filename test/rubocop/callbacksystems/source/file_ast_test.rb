@@ -19,6 +19,18 @@ class RuboCop::Callbacksystems::Source::FileAstTest < ActiveSupport::TestCase
     assert_nil RuboCop::Callbacksystems::Source::FileAst.ast(nil, ruby_version: RUBY_VERSION.to_f)
   end
 
+  test "ast reads the in-memory revision when looking up a declaration in the index" do
+    flunk("Expected Rubydex to be available") unless RuboCop::ProjectIndexLoader.available?
+
+    path = create_file("example.rb", "class Before; end")
+    index = RuboCop::ProjectIndexLoader.build_index([ path ])
+    source = RuboCop::ProcessedSource.from_file(path, RUBY_VERSION.to_f)
+    RuboCop::Callbacksystems::ProjectIndex::Freshness.update(index, source, "class After; end")
+    ast = RuboCop::Callbacksystems::Source::FileAst.ast(path, ruby_version: RUBY_VERSION.to_f, project_index: index)
+
+    assert_equal :After, ast.identifier.short_name
+  end
+
   test "ast returns nil when parsing raises" do
     path = create_file("broken.rb", "this is not valid \xFF ruby")
 

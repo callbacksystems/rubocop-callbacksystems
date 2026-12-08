@@ -16,7 +16,7 @@
 #
 #   # good
 #   class Configuration
-#     Error = Class.new(StandardError)
+#     Error = ::Class.new(StandardError)
 #
 #     def call
 #     end
@@ -30,22 +30,38 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClass < RuboCop
     report EmptyNestedClass.new \
       node,
       RuboCop::Callbacksystems::Source::Comments.for(processed_source),
-      assignment_safe: assignment_safe?(node)
+      assignment_safe: node.body.nil? && assignment_safe?(node)
   end
 
   private
     def assignment_safe?(node)
-      if node.identifier.namespace.nil? && project_index_reliable?
+      if simple_declaration?(node) && project_index_complete?
         declaration = resolve_constant_in_index(node.identifier)
 
-        declaration.is_a?(Rubydex::Class) && DeclarationHistory.new(
-          declaration,
-          node,
-          file: processed_source.file_path
-        ).new_at_node?
+        declaration.is_a?(Rubydex::Class) && replacement_possible?(declaration, node:) &&
+          DeclarationHistory.new(declaration, node, file: processed_source.file_path).new_at_node?
       else
         false
       end
+    end
+
+    def simple_declaration?(node)
+      ordinary_header?(node) && node.each_ancestor.none? { repeated_execution_scope?(it) }
+    end
+
+    def ordinary_header?(node)
+      node.identifier.namespace.nil? && (node.parent_class.nil? || constant_name_of(node.parent_class))
+    end
+
+    def replacement_possible?(declaration, node:)
+      project_reflection.bindings_known?([ declaration.name, "Class" ]) &&
+        !project_inheritance_hooks.observes_definition_of?(node) && !custom_class_factory?(node)
+    end
+
+    def custom_class_factory?(node)
+      RuboCop::Callbacksystems::Methods::Refinements.new(node).possibly_active? ||
+        RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch.for(project_index)
+          .constructor_customized?(receiver: "Class")
     end
 
     # A class declaration can become an assignment only when this node creates the constant. Later declarations in the
@@ -180,7 +196,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClass < RuboCop
         end
 
         def declaration
-          "#{class_name_of(node)} = Class.new#{inherited_class}"
+          "#{class_name_of(node)} = ::Class.new#{inherited_class}"
         end
 
         def inherited_class

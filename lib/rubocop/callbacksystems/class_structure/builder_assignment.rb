@@ -5,6 +5,8 @@ class RuboCop::Callbacksystems::ClassStructure::BuilderAssignment
   CLASS_BUILDERS = { Data: :define, Struct: :new, Class: :new }
   MODULE_BUILDERS = { Module: :new }
 
+  attr_reader :node
+
   def initialize(node)
     @node = node
   end
@@ -25,9 +27,18 @@ class RuboCop::Callbacksystems::ClassStructure::BuilderAssignment
     builds?(MODULE_BUILDERS)
   end
 
-  private
-    attr_reader :node
+  def body
+    node.expression.body if node&.casgn_type? && any_block_type?(node.expression)
+  end
 
+  def parent_class
+    if builder_named_in?(Class: :new) && builder_call.arguments.one?
+      argument = builder_call.first_argument
+      argument if argument.const_type?
+    end
+  end
+
+  private
     def builds?(builders)
       builder_named_in?(builders)
     end
@@ -43,6 +54,6 @@ class RuboCop::Callbacksystems::ClassStructure::BuilderAssignment
     end
 
     def block_with_body?
-      any_block_type?(node.expression) && node.expression.body.present?
+      body.present?
     end
 end

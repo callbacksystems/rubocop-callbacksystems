@@ -3,10 +3,22 @@ require "test_helper"
 class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
   self.cop_class = RuboCop::Cop::Callbacksystems::MethodInvocationOrder
 
-  ACTION_ORDER = {
-    "Rails/ActionOrder" => { "Enabled" => true, "ExpectedOrder" => %w[ index show new create edit update destroy ] }
-  }
-  NO_ACTION_ORDER = { "Rails/ActionOrder" => { "Enabled" => false } }
+  test "reports a reorder without correcting methods observed by a definition hook" do
+    assert_uncorrectable_offense <<~RUBY
+      class Example
+        def self.method_added(name)
+          log name
+        end
+
+        def calculate
+        end
+
+        def render
+          calculate
+        end
+      end
+    RUBY
+  end
 
   test "keeps the methods of a protected section in the order" do
     assert_no_offense <<~RUBY
@@ -952,8 +964,8 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
       end
     RUBY
   end
-  test "leaves a controller action a macro names where Rails/ActionOrder wants it" do
-    assert_no_offense <<~RUBY, file: "app/controllers/sessions_controller.rb", config: ACTION_ORDER
+  test "keeps a controller action in place when a macro names it" do
+    assert_no_offense <<~RUBY, file: "app/controllers/sessions_controller.rb"
       class SessionsController < ApplicationController
         rate_limit :create, to: 10, within: 30.minutes
 
@@ -966,8 +978,8 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
     RUBY
   end
 
-  test "orders controller actions as Rails/ActionOrder asks, not by first invocation" do
-    offenses = assert_offense <<~RUBY, file: "app/controllers/widgets_controller.rb", config: ACTION_ORDER
+  test "orders public controller actions in resource order" do
+    offenses = assert_offense <<~RUBY, file: "app/controllers/widgets_controller.rb"
       class WidgetsController < ApplicationController
         def create
         end
@@ -980,8 +992,207 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
     assert_includes offenses.first.message, "Method `index` should be defined before `create`"
   end
 
+  test "reports a guarded public action whose order needs to change without moving the guard" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        def show = head(:ok)
+
+        if ENV["ENABLE_INDEX"]
+          def index = head(:ok)
+        end
+      end
+    RUBY
+    offenses = assert_uncorrectable_offense source, count: 1
+
+    assert_equal "index", offenses.first.location.source
+    assert_includes offenses.first.message, "Action `index` should be defined before `show`"
+    assert_no_offense source.sub("ENV[\"ENABLE_INDEX\"]", "false")
+  end
+
+  test "reports guarded actions that can run in the same class body" do
+    assert_uncorrectable_offense <<~RUBY, count: 1
+      class WidgetsController < ApplicationController
+        if enabled?
+          def show = head(:ok)
+          def index = head(:ok)
+        end
+      end
+    RUBY
+  end
+
+  test "reports public actions enclosed in a begin body or rescue handler without moving them" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        def show = head(:ok)
+
+        begin
+          install_optional_index
+        rescue LoadError
+          def index = head(:ok)
+        end
+      end
+    RUBY
+
+    assert_uncorrectable_offense source, count: 1
+    assert_uncorrectable_offense source.sub("    install_optional_index\n  rescue LoadError\n", ""), count: 1
+    assert_no_offense source.sub("    def index", "    private\n\n      def index")
+  end
+
+  test "reports public actions in both the protected body and the handler" do
+    assert_uncorrectable_offense <<~RUBY, count: 1
+      class WidgetsController < ApplicationController
+        begin
+          def show = head(:ok)
+          install_optional_index
+        rescue LoadError
+          def index = head(:ok)
+        end
+      end
+    RUBY
+  end
+
+  test "ignores order between mutually exclusive rescue handlers and else" do
+    assert_no_offense <<~RUBY
+      class WidgetsController < ApplicationController
+        begin
+          install_optional_report
+        rescue LoadError
+          def update = head(:ok)
+        rescue NameError
+          def show = head(:ok)
+        else
+          def index = head(:ok)
+        end
+      end
+    RUBY
+  end
+
+  test "reports public actions that can coexist when a rescue handler retries" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        missing = true
+        begin
+          if missing
+            missing = false
+            raise LoadError
+          end
+        rescue LoadError
+          def show = head(:ok)
+          retry
+        else
+          def index = head(:ok)
+        end
+      end
+    RUBY
+
+    assert_uncorrectable_offense source, count: 1
+    assert_no_offense source.sub("retry", "retry if false")
+  end
+
+  test "ignores the relative order of mutually exclusive action definitions" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        if enabled?
+          def show = head(:ok)
+        else
+          def index = head(:ok)
+        end
+      end
+    RUBY
+
+    assert_no_offense source
+    assert_no_offense source.sub("if enabled?", "case edition\n  when :legacy").sub("else", "when :modern")
+  end
+
+  test "keeps guarded actions in order when they are private in their own branch" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        def show = head(:ok)
+        def helper = head(:ok)
+
+        if current?
+          private
+
+          def index = head(:ok)
+        end
+      end
+    RUBY
+
+    private_definition = "private\n\n    def index = head(:ok)"
+
+    assert_no_offense source
+    assert_no_offense source.sub(private_definition, "def index = head(:ok)\n\n    protected :index")
+    assert_uncorrectable_offense source.sub(private_definition, "def index = head(:ok)\n  else\n    private")
+    assert_uncorrectable_offense source.sub("private", "private :helper")
+  end
+
+  test "orders guarded actions after public restores their visibility" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        def show = head(:ok)
+
+        if enabled?
+          private
+
+          def report = head(:ok)
+
+          public
+
+          def index = head(:ok)
+        end
+      end
+    RUBY
+
+    assert_uncorrectable_offense source, count: 1
+    assert_uncorrectable_offense source.sub("public\n\n    def index", "public def index"), count: 1
+    assert_no_offense source.sub("public\n", "public if report_visible?\n")
+  end
+
+  test "orders guarded actions after a named visibility change makes them public" do
+    source = <<~RUBY
+      class WidgetsController < ApplicationController
+        def show = head(:ok)
+
+        if enabled?
+          def index = head(:ok)
+
+          protected :index
+          public :index
+        end
+      end
+    RUBY
+
+    assert_uncorrectable_offense source, count: 1
+    assert_no_offense source.sub("public :index", "public :show")
+    assert_no_offense source.sub("public :index", "public :index if report_visible?")
+  end
+
+  test "ignores guarded actions hidden by a prepended definition" do
+    source = <<~RUBY
+      module RestrictedIndex
+        private
+
+        def index = head(:forbidden)
+      end
+
+      class WidgetsController < ApplicationController
+        prepend RestrictedIndex
+
+        def show = head(:ok)
+
+        if enabled?
+          def index = head(:ok)
+        end
+      end
+    RUBY
+
+    assert_no_offense source
+    assert_no_offense source.sub("def index = head(:forbidden)", "def reject = head(:forbidden)\n  alias index reject")
+    assert_uncorrectable_offense source.sub("prepend RestrictedIndex", "include RestrictedIndex"), count: 1
+  end
+
   test "still orders the private methods of a controller by invocation" do
-    offenses = assert_offense <<~RUBY, file: "app/controllers/widgets_controller.rb", config: ACTION_ORDER
+    offenses = assert_offense <<~RUBY, file: "app/controllers/widgets_controller.rb"
       class WidgetsController < ApplicationController
         def index
           load_widgets
@@ -1001,7 +1212,7 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
   end
 
   test "orders a plain class by invocation, since no action order applies" do
-    offenses = assert_offense <<~RUBY, config: ACTION_ORDER
+    offenses = assert_offense <<~RUBY, file: "app/controllers/widget.rb"
       class Widget
         def create
         end
@@ -1015,8 +1226,8 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
     assert_includes offenses.first.message, "Method `index` should be defined before `create`"
   end
 
-  test "orders controller actions by first invocation when Rails/ActionOrder is off" do
-    offenses = assert_offense <<~RUBY, file: "app/controllers/widgets_controller.rb", config: NO_ACTION_ORDER
+  test "keeps public controller actions in resource order even if they call each other" do
+    assert_no_offense <<~RUBY, file: "app/controllers/widgets_controller.rb"
       class WidgetsController < ApplicationController
         def index
         end
@@ -1026,7 +1237,132 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
         end
       end
     RUBY
+  end
 
-    assert_includes offenses.first.message, "Method `create` should be defined before `index`"
+  test "keeps private methods named like actions in invocation order" do
+    assert_no_offense <<~RUBY, file: "app/controllers/widgets_controller.rb"
+      class WidgetsController < ApplicationController
+        private
+          def create
+            index
+          end
+
+          def index
+          end
+      end
+    RUBY
+  end
+
+  test "reports calls with an explicit self in an active support class methods block" do
+    assert_offense <<~RUBY, count: 1
+      module Exportable
+        extend ActiveSupport::Concern
+
+        class_methods do
+          def document = "report"
+
+          def export = self.document
+        end
+      end
+    RUBY
+  end
+
+  test "leaves concern class methods in order when another file observes their definitions" do
+    hooks = <<~RUBY
+      module Exportable
+        module ClassMethods
+          def self.method_added(name) = audit(name)
+        end
+      end
+    RUBY
+
+    assert_uncorrectable_offense <<~RUBY, project_sources: { "lib/exportable_hooks.rb" => hooks }
+      module Exportable
+        extend ActiveSupport::Concern
+
+        class_methods do
+          def document = "report"
+
+          def export = document
+        end
+      end
+    RUBY
+  end
+
+  test "leaves concern class methods in order when a refinement chooses where to define them" do
+    assert_uncorrectable_offense <<~RUBY, project_sources: {}
+      module Audit
+        class << self
+          alias evaluate module_eval
+        end
+
+        def self.method_added(name) = record(name)
+      end
+
+      module Visibility
+        refine ActiveSupport::Concern do
+          def class_methods(&block) = Audit.evaluate(&block)
+        end
+      end
+
+      using Visibility
+
+      module Auditable
+        extend ActiveSupport::Concern
+
+        self.class_methods do
+          def execute = true
+
+          def call = execute
+        end
+      end
+    RUBY
+  end
+
+  test "preserves definitions when an external class_methods override evaluates them in another owner" do
+    assert_uncorrectable_offense <<~RUBY, project_sources: {}
+      module Hooks
+        def self.method_added(name) = record(name)
+      end
+
+      module Auditable
+      end
+
+      def Auditable.class_methods(&block)
+        Hooks.module_eval(&block)
+      end
+
+      module Auditable
+        extend ActiveSupport::Concern
+
+        class_methods do
+          def earlier = true
+
+          def latest = earlier
+        end
+      end
+    RUBY
+  end
+
+  test "ignores lookalike class methods blocks and calls after rebinding self" do
+    assert_no_offense <<~RUBY
+      module Custom
+        class_methods do
+          def document = "report"
+
+          def export = self.document
+        end
+      end
+
+      module Exportable
+        extend ActiveSupport::Concern
+
+        class_methods do
+          def document = "report"
+
+          def export = target.instance_eval { self.document }
+        end
+      end
+    RUBY
   end
 end

@@ -25,81 +25,29 @@ class RuboCop::Callbacksystems::ProjectIndex::ReadingTest < ActiveSupport::TestC
     assert_not_empty checksum_for(index)
   end
 
-  test "reliable? rejects incomplete diagnostics anywhere in the project" do
-    {
-      "ParseError" => "class Broken\n",
-      "DynamicConstantReference" => "namespace = Object\nnamespace::Example\n",
-      "DynamicAncestor" => "parent = Object\nclass Example < parent; end\n",
-      "DynamicSingletonDefinition" => "target = Object\ndef target.example; end\n"
-    }.each do |rule_name, source|
-      path = create_file("lib/#{rule_name.underscore}.rb", source)
-      index = project_index_for(path)
+  test "checksum changes when an omitted Ruby file makes the project incomplete" do
+    path = create_file("lib/example.rb", "class Example; end")
+    complete = project_index_for(path)
+    binary = create_file "lib/binary.rb", "# encoding: ASCII-8BIT\n# \xFF\nclass Omitted; end\n".b
+    incomplete = RuboCop::ProjectIndexLoader.build_index([ path, binary ])
+    documents = RuboCop::Callbacksystems::ProjectIndex::SourceFile
 
-      assert_includes index.diagnostics.map { it.rule.rule_name }, rule_name
-      assert_not RuboCop::Callbacksystems::ProjectIndex::Reading.for(index).reliable?
-    end
+    assert_equal documents.indexed_in(complete), documents.indexed_in(incomplete)
+    assert_not_equal checksum_for(complete), checksum_for(incomplete)
   end
 
-  test "reliable? rejects opaque constant reflection" do
-    RuboCop::Callbacksystems::ProjectIndex::Reading::OPAQUE_CONSTANT_REFLECTIONS.each do |method_name|
-      source = "receiver.#{method_name}(:Example)\n"
-      path = create_file("lib/#{method_name}.rb", source)
-      index = project_index_for(path)
+  test "complete? rejects a file with a parse error" do
+    path = create_file("lib/broken.rb", "class Broken\n")
+    reading = RuboCop::Callbacksystems::ProjectIndex::Reading.for(project_index_for(path))
 
-      assert_includes index.method_references.map(&:name), method_name
-      assert_not RuboCop::Callbacksystems::ProjectIndex::Reading.for(index).reliable?
-    end
+    assert_not reading.complete?
+    assert_not reading.complete?
   end
 
-  test "reliable? caches opaque reflection" do
-    path = create_file("lib/example.rb", "Object.const_get(:Example)\n")
-    reading = RuboCop::Callbacksystems::ProjectIndex::Reading.new(project_index_for(path))
-    reflection = reading.method(:opaque_reflection?)
+  test "complete? accepts a parsed file containing reflection" do
+    path = create_file("lib/example.rb", "Object.const_get(selector)\n")
 
-    assert reflection.call
-    assert reflection.call
-  end
-
-  test "reliable? rejects reflective dispatch on a singleton" do
-    RuboCop::Callbacksystems::ProjectIndex::Reading::OPAQUE_DISPATCH_METHODS.each do |method_name|
-      source = "class Container; end\nContainer.#{method_name}(:const_get, :Example)\n"
-      path = create_file("lib/#{method_name}.rb", source)
-      index = project_index_for(path)
-      reference = index.method_references.find { it.name == method_name }
-
-      assert_instance_of Rubydex::SingletonClass, reference.receiver
-      assert_not RuboCop::Callbacksystems::ProjectIndex::Reading.for(index).reliable?
-    end
-  end
-
-  test "reliable? rejects Marshal object loading" do
-    %w[ load restore ].each do |method_name|
-      source = "Marshal.#{method_name}(payload)\n"
-      path = create_file("lib/#{method_name}.rb", source)
-      index = project_index_for(path)
-
-      assert_not RuboCop::Callbacksystems::ProjectIndex::Reading.for(index).reliable?
-    end
-  end
-
-  test "reliable? accepts an unrelated load method" do
-    source = "loader.load(payload)\n"
-    path = create_file("lib/loader.rb", source)
-    index = project_index_for(path)
-
-    assert RuboCop::Callbacksystems::ProjectIndex::Reading.for(index).reliable?
-  end
-
-  test "reliable? accepts receiverless instance dispatch" do
-    RuboCop::Callbacksystems::ProjectIndex::Reading::OPAQUE_DISPATCH_METHODS.each do |method_name|
-      source = "class Container\n  def process = #{method_name}(:helper)\nend\n"
-      path = create_file("lib/#{method_name}.rb", source)
-      index = project_index_for(path)
-      reference = index.method_references.find { it.name == method_name }
-
-      assert_instance_of Rubydex::Class, reference.receiver
-      assert RuboCop::Callbacksystems::ProjectIndex::Reading.for(index).reliable?
-    end
+    assert RuboCop::Callbacksystems::ProjectIndex::Reading.for(project_index_for(path)).complete?
   end
 
   private

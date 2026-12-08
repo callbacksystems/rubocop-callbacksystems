@@ -10,6 +10,12 @@ class RuboCop::Callbacksystems::Helpers::NamesTest < HelpersTestCase
     assert_equal "Admin::Users", Helpers.literal_name_of(processed_source("Admin::Users").ast)
   end
 
+  test "symbol_value_of extracts a literal symbol and rejects other inputs" do
+    assert_equal :active, Helpers.symbol_value_of(processed_source(":active").ast)
+    assert_nil Helpers.symbol_value_of(processed_source('"active"').ast)
+    assert_nil Helpers.symbol_value_of(nil)
+  end
+
   test "declared_name_of returns the name a constant or variable assignment declares" do
     assert_equal :LIMIT, Helpers.declared_name_of(processed_source("LIMIT = 1").ast)
     assert_equal :limit, Helpers.declared_name_of(processed_source("limit = 1").ast)
@@ -59,6 +65,12 @@ class RuboCop::Callbacksystems::Helpers::NamesTest < HelpersTestCase
 
   test "name_without_sigil leaves a plain name alone" do
     assert_equal "order", Helpers.name_without_sigil(:order)
+  end
+
+  test "unrooted_constant_name_of drops only the leading root" do
+    assert_equal "Foo::Bar", Helpers.unrooted_constant_name_of(processed_source("::Foo::Bar").ast)
+    assert_equal "Foo::Bar", Helpers.unrooted_constant_name_of(processed_source("Foo::Bar").ast)
+    assert_nil Helpers.unrooted_constant_name_of(processed_source("foo").ast)
   end
 
   test "constant_name_of returns simple constant name" do

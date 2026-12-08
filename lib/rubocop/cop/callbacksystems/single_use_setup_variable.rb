@@ -436,7 +436,7 @@ class RuboCop::Cop::Callbacksystems::SingleUseSetupVariable < RuboCop::Cop::Call
       private
         attr_reader :setup, :context, :tooling_protection
 
-        delegate :tests, :writes, to: :context, private: true
+        delegate :writes, to: :context, private: true
 
         def usage
           @usage ||= context.usage_of(node.name)

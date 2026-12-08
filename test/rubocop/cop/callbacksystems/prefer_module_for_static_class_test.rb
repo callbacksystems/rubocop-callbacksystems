@@ -4,6 +4,22 @@ class RuboCop::Cop::Callbacksystems::PreferModuleForStaticClassTest < CopTestCas
   self.cop_class = RuboCop::Cop::Callbacksystems::PreferModuleForStaticClass
   self.project_indexed = true
 
+  test "distinguishes reflective uses of the candidate from lookups of other classes" do
+    source = <<~RUBY
+      class Architecture
+        class << self
+          def resolve; end
+
+          private
+            def normalize; end
+        end
+      end
+    RUBY
+
+    assert_offense source, project_sources: { "lib/unrelated.rb" => "Object.const_get(:Unrelated, false)\n" }
+    assert_no_offense source, project_sources: { "lib/related.rb" => "Object.const_get(:Architecture, false)\n" }
+  end
+
   test "registers offense for a singleton section with a private part" do
     offenses = assert_offense <<~RUBY
       class Architecture

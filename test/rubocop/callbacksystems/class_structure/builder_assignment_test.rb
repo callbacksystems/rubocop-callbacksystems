@@ -38,6 +38,19 @@ class RuboCop::Callbacksystems::ClassStructure::BuilderAssignmentTest < ActiveSu
     assert_not builder_assignment("Entry = Class.new").builds_module?
   end
 
+  test "body returns the class factory block body when present" do
+    assert_equal "has_many :lines", builder_assignment("Entry = Class.new(Base) { has_many :lines }").body.source
+    assert_nil builder_assignment("Entry = Class.new(Base)").body
+    assert_nil builder_assignment(nil).body
+  end
+
+  test "parent_class reads a single constant superclass of Class.new" do
+    assert_equal "Base", builder_assignment("Entry = ::Class.new(Base)").parent_class.source
+    assert_nil builder_assignment("Entry = Struct.new(:name)").parent_class
+    assert_nil builder_assignment("Entry = Class.new").parent_class
+    assert_nil builder_assignment("Entry = Class.new(fetch_base)").parent_class
+  end
+
   private
     def builder_assignment(source)
       processed_source = RuboCop::ProcessedSource.new(source.to_s, RUBY_VERSION.to_f)

@@ -56,14 +56,13 @@ class RuboCop::Callbacksystems::Source::CommentsTest < ActiveSupport::TestCase
   test "within can be enumerated lazily" do
     source = processed_source("items = [\n  # note\n  1\n]\n")
 
-    assert_equal [ "# note" ], RuboCop::Callbacksystems::Source::Comments::CommentsWithin
+    assert_equal [ "# note" ], RuboCop::Callbacksystems::Source::Comments::Within
       .new(source.comments, source.ast.source_range, from: 0).each.map(&:text)
   end
 
   test "within can be enumerated more than once" do
     source = processed_source("items = [\n  # note\n  1\n]\n")
-    comments = RuboCop::Callbacksystems::Source::Comments::CommentsWithin
-      .new(source.comments, source.ast.source_range, from: 0)
+    comments = RuboCop::Callbacksystems::Source::Comments::Within.new(source.comments, source.ast.source_range, from: 0)
 
     2.times { assert_equal [ "# note" ], comments.map(&:text) }
   end
@@ -101,7 +100,7 @@ class RuboCop::Callbacksystems::Source::CommentsTest < ActiveSupport::TestCase
 
   test "comments on lines return an enumerator without a block" do
     source = processed_source("# first\nvalue = 1 # second\n")
-    comments = RuboCop::Callbacksystems::Source::Comments::CommentsOnLines.new(source.comments, 1..2, from: 0)
+    comments = RuboCop::Callbacksystems::Source::Comments::OnLines.new(source.comments, 1..2, from: 0)
 
     assert_instance_of Enumerator, comments.each
     assert_equal [ "# first", "# second" ], comments.each.map(&:text)

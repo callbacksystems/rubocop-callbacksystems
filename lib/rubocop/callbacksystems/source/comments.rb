@@ -27,7 +27,7 @@ class RuboCop::Callbacksystems::Source::Comments
 
   def within(node_or_range)
     range = range_of(node_or_range)
-    CommentsWithin.new(comments, range, from: first_index_at(range.begin_pos)).to_a
+    Within.new(comments, range, from: first_index_at(range.begin_pos)).to_a
   end
 
   def own_line_comment_on(line)
@@ -40,7 +40,7 @@ class RuboCop::Callbacksystems::Source::Comments
 
   def any_on_lines?(lines)
     if lines.begin <= lines.end
-      CommentsOnLines.new(comments, lines, from: first_index_on(lines.begin)).any?
+      OnLines.new(comments, lines, from: first_index_on(lines.begin)).any?
     else
       false
     end
@@ -48,7 +48,7 @@ class RuboCop::Callbacksystems::Source::Comments
 
   def on_lines(lines)
     if lines.begin <= lines.end
-      CommentsOnLines.new(comments, lines, from: first_index_on(lines.begin)).to_a
+      OnLines.new(comments, lines, from: first_index_on(lines.begin)).to_a
     else
       []
     end
@@ -89,7 +89,7 @@ class RuboCop::Callbacksystems::Source::Comments
       @line_numbers ||= comments.map { it.loc.line }
     end
 
-    class CommentsWithin
+    class Within
       include Enumerable
 
       def initialize(comments, range, from:)
@@ -114,7 +114,7 @@ class RuboCop::Callbacksystems::Source::Comments
         attr_reader :comments, :range, :from
     end
 
-    class CommentsOnLines
+    class OnLines
       include Enumerable
 
       def initialize(comments, lines, from:)

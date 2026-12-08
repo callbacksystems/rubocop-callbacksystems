@@ -4,7 +4,7 @@ class RuboCop::Callbacksystems::ProjectIndex::NestedClassConfinementTest < CopTe
   include SourceParsing
 
   test "confined? accepts an instance consumed before the enclosing method returns" do
-    assert confinement_of(<<~RUBY).confined?
+    confinement = confinement_of <<~RUBY
       class Container
         def process
           Worker.new.run
@@ -16,6 +16,9 @@ class RuboCop::Callbacksystems::ProjectIndex::NestedClassConfinementTest < CopTe
         end
       end
     RUBY
+
+    assert confinement.confined?
+    assert confinement.confined?
   end
 
   test "confined? accepts calls to methods owned by the nested class" do
@@ -90,6 +93,22 @@ class RuboCop::Callbacksystems::ProjectIndex::NestedClassConfinementTest < CopTe
     assert_not confinement_of(<<~RUBY).confined?
       class Container
         class Worker
+          def self.build
+            new
+          end
+        end
+      end
+    RUBY
+  end
+
+  test "confined? compares uses of a construction method that the nested class itself defines" do
+    assert_not confinement_of(<<~RUBY).confined?
+      class Container
+        class Worker
+          def self.new
+            Registry.fetch(:worker)
+          end
+
           def self.build
             new
           end

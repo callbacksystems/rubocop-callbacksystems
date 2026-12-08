@@ -3,7 +3,20 @@
 class RuboCop::Callbacksystems::Methods::StatementDefinitions
   include RuboCop::Callbacksystems::Helpers
 
-  RUBY_ACCESSOR_MACROS = %i[ attr_reader attr_writer attr_accessor ]
+  class << self
+    def accessor_names_of(invocation)
+      if invocation.arguments.all? { it.type?(:sym, :str) }
+        readers = invocation.arguments.to_set { it.value.to_sym }
+
+        if invocation.method?(:attr_reader)
+          readers
+        else
+          writers = readers.to_set { :"#{it}=" }
+          invocation.method?(:attr_writer) ? writers : readers | writers
+        end
+      end
+    end
+  end
 
   def initialize(statement)
     @statement = statement
@@ -26,7 +39,7 @@ class RuboCop::Callbacksystems::Methods::StatementDefinitions
       elsif scope_macro?
         scope_names
       elsif ruby_accessor_macro?
-        accessor_names
+        self.class.accessor_names_of(macro)
       elsif attribute_macro?(macro) || association_macro?(macro)
         nil
       else
@@ -39,7 +52,7 @@ class RuboCop::Callbacksystems::Methods::StatementDefinitions
     end
 
     def scope_macro?
-      bare_send?(macro) && macro.method?(:scope)
+      bare_send?(macro) && macro.method?(RuboCop::Callbacksystems::Rails::ActiveRecordMethods::SCOPE_MACRO)
     end
 
     def scope_names
@@ -49,20 +62,6 @@ class RuboCop::Callbacksystems::Methods::StatementDefinitions
     end
 
     def ruby_accessor_macro?
-      bare_send?(macro) && RUBY_ACCESSOR_MACROS.include?(macro.method_name)
-    end
-
-    def accessor_names
-      return if macro.arguments.any? { !it.type?(:sym, :str) }
-
-      names = name_arguments_of(macro).to_set { it.value.to_sym }
-
-      if macro.method?(:attr_reader)
-        names
-      elsif macro.method?(:attr_writer)
-        names.to_set { :"#{it}=" }
-      else
-        names | names.to_set { :"#{it}=" }
-      end
+      bare_send?(macro) && RuboCop::Callbacksystems::Methods::Macros::ACCESSORS.include?(macro.method_name)
     end
 end

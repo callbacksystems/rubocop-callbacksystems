@@ -3,6 +3,17 @@ require "test_helper"
 class RuboCop::Callbacksystems::Execution::DiscardedExpressionTest < ActiveSupport::TestCase
   include SourceParsing
 
+  test "result_preserved? allows replacing an ignored result or keeping the original expression" do
+    observed = processed_source("result = work").ast.expression
+    ignored = processed_source("work").ast
+    replacement = processed_source("finish").ast
+    discarded_expression = RuboCop::Callbacksystems::Execution::DiscardedExpression
+
+    assert discarded_expression.result_preserved?(observed, replacement: observed)
+    assert discarded_expression.result_preserved?(ignored, replacement:)
+    assert_not discarded_expression.result_preserved?(observed, replacement:)
+  end
+
   test "discarded? is true for a root expression" do
     assert RuboCop::Callbacksystems::Execution::DiscardedExpression.new(processed_source("work").ast).discarded?
   end

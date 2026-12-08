@@ -6,6 +6,14 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFile
   delegate :hash, to: :identity
 
   class << self
+    def indexed_in(project_index)
+      project_index.documents.filter_map do |document|
+        if document.uri.start_with?(RuboCop::Cop::ProjectIndexHelp::FILE_URI_PREFIX)
+          for_document(document)
+        end
+      end.to_set
+    end
+
     def for_document(document)
       Rubydex::Location.new(uri: document.uri, start_line: 0, start_column: 0, end_line: 0, end_column: 0)
         .then { new(it.to_file_path) }
@@ -21,10 +29,8 @@ class RuboCop::Callbacksystems::ProjectIndex::SourceFile
     other.is_a?(self.class) && identity == other.identity
   end
 
-  def source
-    Parser::Source::Buffer.new(path).read.source.encode(Encoding::UTF_8).tap do |source|
-      raise EncodingError, "Cannot index invalid UTF-8 source: #{path}" unless source.valid_encoding?
-    end
+  def source(contents: File.binread(path))
+    Parser::Source::Buffer.new(path, source: contents.dup.force_encoding(Encoding::UTF_8)).source.encode(Encoding::UTF_8)
   end
 
   def uri

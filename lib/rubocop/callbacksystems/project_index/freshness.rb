@@ -31,6 +31,20 @@ class RuboCop::Callbacksystems::ProjectIndex::Freshness
       mutex.synchronize { state_for(project_index).generation }
     end
 
+    def source_for(project_index, path)
+      file = RuboCop::Callbacksystems::ProjectIndex::SourceFile.new(path)
+      mutex.synchronize { state_for(project_index).revisions[file.path]&.source }
+    end
+
+    def register_source_view(project_index, revisions:)
+      mutex.synchronize do
+        state = state_for(project_index)
+        revisions.each do |document, contents|
+          state.revisions[document.path] = Revision.new(contents.b.freeze, nil)
+        end
+      end
+    end
+
     private
       def mutex
         @mutex ||= Mutex.new
@@ -82,8 +96,7 @@ class RuboCop::Callbacksystems::ProjectIndex::Freshness
         end
 
         def update_index
-          project_index.index_source(file.uri, new_source, "ruby")
-          project_index.resolve
+          replace_document
           state.revisions[file.path] = Revision.new(new_source.b.dup.freeze, backing_checksum)
           state.generation += 1
           true
@@ -91,6 +104,11 @@ class RuboCop::Callbacksystems::ProjectIndex::Freshness
           state.reliable = false
           state.generation += 1
           false
+        end
+
+        def replace_document
+          project_index.index_source(file.uri, file.source(contents: new_source), "ruby")
+          project_index.resolve
         end
 
         def current_revision?

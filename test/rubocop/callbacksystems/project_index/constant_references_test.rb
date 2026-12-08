@@ -148,6 +148,12 @@ class RuboCop::Callbacksystems::ProjectIndex::ConstantReferencesTest < ActiveSup
     assert_nil references.declaration_named("Missing", beside: ast)
   end
 
+  test "declaration named cannot descend into an ordinary value" do
+    references, ast = references_and_ast_for("Limit = 3\n")
+
+    assert_nil references.declaration_named("Limit::Missing", beside: ast)
+  end
+
   test "declaration named returns nothing when the graph rejects a resolution" do
     source = "Example = Object.new\n"
     path = create_file("lib/example.rb", source)
@@ -158,6 +164,59 @@ class RuboCop::Callbacksystems::ProjectIndex::ConstantReferencesTest < ActiveSup
     references = RuboCop::Callbacksystems::ProjectIndex::ConstantReferences.new(project_index).within(processed_source)
 
     assert_nil references.declaration_named("Example", beside: processed_source.ast)
+  end
+
+  test "lexical_declarations_at finds the opened scopes from nearest to farthest" do
+    source = <<~RUBY
+      module Outer
+        class Child; end
+      end
+      module Registry
+        class ::Outer::Child
+          Value
+        end
+      end
+    RUBY
+    references, ast = references_and_ast_for(source)
+    value = ast.each_node(:const).find { it.source == "Value" }
+
+    assert_equal [ "Outer::Child", "Registry" ], references.lexical_declarations_at(value).map(&:name)
+    assert_empty references.lexical_declarations_at(ast)
+  end
+
+  test "lexical_declarations_at omits a body while reading its declaration header" do
+    references, ast = references_and_ast_for("module Outer; class Child < Parent; end; end\n")
+
+    assert_equal [ "Outer" ], references.lexical_declarations_at(ast.body.parent_class).map(&:name)
+  end
+
+  test "lexical_declarations_at uses the indexed singleton and its constant lookup" do
+    source = <<~RUBY
+      module Defaults
+        VALUE = :default
+      end
+
+      class Notebook
+        class << self
+          include Defaults
+          def value = VALUE
+        end
+      end
+    RUBY
+    references, ast = references_and_ast_for(source)
+    value = ast.children.last.body.body.children.last.body
+
+    assert_equal [ "Notebook::<Notebook>", "Notebook" ], references.lexical_declarations_at(value).map(&:name)
+    assert_equal "Defaults::VALUE", references.referenced_declaration_for(value).name
+  end
+
+  test "lexical_declarations_at marks an unindexed singleton as unresolved" do
+    source = "class Notebook; class << Object.new; def value = VALUE; end; end"
+    references, ast = references_and_ast_for(source)
+    value = ast.body.body.body
+
+    assert_nil references.lexical_declarations_at(value).first
+    assert_nil references.referenced_declaration_for(value)
   end
 
   private

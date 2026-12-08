@@ -1,5 +1,11 @@
 # Whether an expression's value is ignored, following final values through sequences and definition bodies.
 class RuboCop::Callbacksystems::Execution::DiscardedExpression
+  class << self
+    def result_preserved?(original, replacement:)
+      original.equal?(replacement) || new(original).discarded?
+    end
+  end
+
   def initialize(expression)
     @current = expression
   end

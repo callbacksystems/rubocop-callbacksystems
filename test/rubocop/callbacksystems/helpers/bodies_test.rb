@@ -118,6 +118,21 @@ class RuboCop::Callbacksystems::Helpers::BodiesTest < HelpersTestCase
     assert_not Helpers.lexical_definition?(processed_source("work").ast)
   end
 
+  test "repeated_execution_scope? includes blocks, loops and rescue bodies" do
+    body = processed_source("items.each {}; while ready?; work; end; begin; work; rescue; retry; end").ast
+
+    assert body.children.first(2).all? { Helpers.repeated_execution_scope?(it) }
+    assert Helpers.repeated_execution_scope?(body.each_descendant(:resbody).first)
+    assert_not Helpers.repeated_execution_scope?(body)
+  end
+
+  test "loop_type? identifies Ruby loop syntax and excludes callable blocks" do
+    body = processed_source("for item in items; work; end; 2.times { work }").ast
+
+    assert Helpers.loop_type?(body.children.first)
+    assert_not Helpers.loop_type?(body.children.last)
+  end
+
   test "statements_before lists the statements above the node in its body" do
     body = method_body("def foo\n  a\n  b\n  c\nend")
 

@@ -4,6 +4,161 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespaceTest < CopTestCas
   self.cop_class = RuboCop::Cop::Callbacksystems::RedundantConstantNamespace
   self.project_indexed = true
 
+  test "checks constant writes in the scopes that participate in lookup" do
+    source = <<~RUBY
+      module Outer
+        class Target; end
+
+        def self.target
+          Outer::Target
+        end
+      end
+    RUBY
+
+    unrelated = "module Other; end\nOther.const_set(:Target, value)\n"
+
+    assert_offense source, project_sources: { "lib/unrelated.rb" => unrelated }
+    assert_no_offense source, project_sources: { "lib/related.rb" => "Outer.const_set(:Target, value)\n" }
+  end
+
+  test "keeps qualification when an aliased writer or evaluator can change the lookup" do
+    source = <<~RUBY
+      module Shadow
+        class Listings
+          VALUE = :shadow
+        end
+      end
+
+      module Catalog
+        class Listings
+          VALUE = :actual
+
+          def self.value = Catalog::Listings::VALUE
+        end
+      end
+
+      class << Catalog::Listings
+        alias install_local const_set
+      end
+
+      Catalog::Listings.install_local(:Catalog, Shadow)
+      Catalog::Listings.value
+    RUBY
+    reflected = source.sub("alias install_local const_set", "alias_method :install_local, :const_set")
+    evaluated = source.sub("install_local const_set", "install_local class_eval")
+      .sub("install_local(:Catalog, Shadow)", 'install_local("Catalog = Shadow")')
+
+    [ source, reflected, evaluated ].each do |code|
+      investigation = cop_investigation(code)
+
+      assert_empty investigation.offenses
+      assert_equal :shadow, Module.new.module_eval(investigation.corrected_source)
+    end
+  end
+
+  test "keeps qualification when another file attaches a mixin through a computed receiver" do
+    sources = {
+      "lib/configure.rb" => <<~RUBY
+        module Shadow
+          module Outer
+            module Inner
+              VALUE = :shadow
+            end
+          end
+        end
+        Outer.const_get(:Inner).include(Shadow)
+      RUBY
+    }
+
+    assert_no_offense <<~RUBY, file: "lib/read.rb", project_sources: sources
+      module Outer
+        class Inner
+          VALUE = :correct
+
+          def self.value
+            Outer::Inner::VALUE
+          end
+        end
+      end
+    RUBY
+  end
+
+  test "keeps qualification when Rubydex omits a reflective superclass" do
+    assert_no_offense <<~RUBY
+      module Shadow
+        module Outer
+          class Inner
+            VALUE = :shadow
+          end
+        end
+      end
+
+      class ParentForShadow
+        include Shadow
+      end
+
+      module Outer
+        class Inner < Object.const_get(:ParentForShadow)
+          VALUE = :correct
+
+          def self.value = Outer::Inner::VALUE
+        end
+      end
+    RUBY
+  end
+
+  test "keeps qualification under indexed and reflective singleton mixins" do
+    source = <<~RUBY
+      module Shadow
+        module Outer
+          class Inner
+            VALUE = :shadow
+          end
+        end
+      end
+
+      module Outer
+        class Inner
+          VALUE = :correct
+
+          class << self
+            def value = Outer::Inner::VALUE
+          end
+        end
+      end
+    RUBY
+
+    assert_correction source, source.sub("def value = Outer::Inner::VALUE", "def value = VALUE")
+    assert_no_offense source.sub("class << self\n", "class << self\n      include Shadow\n")
+    assert_no_offense "#{source}Outer.const_get(:Inner).singleton_class.include(Shadow)\n"
+    assert_no_offense "#{source}Shadow.send(:extend_object, Outer::Inner)\n"
+    assert_no_offense "#{source}Shadow.send(:append_features, Outer::Inner.singleton_class)\n"
+  end
+
+  test "keeps qualification when a low-level hook installs a mixin on an ordinary class" do
+    source = <<~RUBY
+      module Shadow
+        module Outer
+          class Inner
+            VALUE = :shadow
+          end
+        end
+      end
+
+      module Outer
+        class Inner
+          VALUE = :correct
+
+          def self.value = Outer::Inner::VALUE
+        end
+      end
+    RUBY
+
+    %i[ append_features prepend_features ].each do |hook|
+      assert_no_offense "#{source}Shadow.send(:#{hook}, Outer::Inner)\n"
+    end
+  end
+
   test "allows a constant that stands alone in the file" do
     assert_no_offense <<~RUBY
       Foo
@@ -174,6 +329,16 @@ class RuboCop::Cop::Callbacksystems::RedundantConstantNamespaceTest < CopTestCas
       class PgBox::Configuration
         def itself
           PgBox::Configuration
+        end
+      end
+    RUBY
+  end
+
+  test "allows an unresolved member of a declared namespace" do
+    assert_no_offense <<~RUBY
+      module Example
+        def result
+          Example::Missing
         end
       end
     RUBY

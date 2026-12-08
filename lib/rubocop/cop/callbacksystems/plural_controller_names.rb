@@ -24,14 +24,16 @@
 #   end
 #
 class RuboCop::Cop::Callbacksystems::PluralControllerNames < RuboCop::Cop::Callbacksystems::Base
+  include RuboCop::Callbacksystems::ClassStructure::SourceAnalysis
+
   def on_class(node)
-    report ControllerClass.new(node, ignored_names: cop_config["IgnoredNames"])
+    if controller_hierarchy.includes_class?(node)
+      report ControllerClass.new(node, ignored_names: cop_config["IgnoredNames"])
+    end
   end
 
   private
     class ControllerClass
-      include RuboCop::Callbacksystems::Helpers
-
       MESSAGE = "Controller names should be plural. Use `%<plural>sController` instead of `%<singular>sController`."
 
       def initialize(node, ignored_names:)
@@ -47,7 +49,7 @@ class RuboCop::Cop::Callbacksystems::PluralControllerNames < RuboCop::Cop::Callb
         attr_reader :node, :ignored_names
 
         def singular?
-          controller_class?(node) && named_controller? && !resource_name.excluded?
+          named_controller? && !resource_name.excluded?
         end
 
         def named_controller?
@@ -55,11 +57,11 @@ class RuboCop::Cop::Callbacksystems::PluralControllerNames < RuboCop::Cop::Callb
         end
 
         def class_name
-          constant_name_of(node.identifier)
+          node.identifier.short_name.to_s
         end
 
         def resource_name
-          @resource_name ||= ResourceName.new(class_name.delete_suffix("Controller").split("::").last, ignored_names:)
+          @resource_name ||= ResourceName.new(class_name.delete_suffix("Controller"), ignored_names:)
         end
 
         def message

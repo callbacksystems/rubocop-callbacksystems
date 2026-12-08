@@ -1,5 +1,5 @@
 # The source-to-file comparison shared by every cop investigating one ProcessedSource.
-class RuboCop::Callbacksystems::ProjectIndex::SourceFileMatch
+class RuboCop::Callbacksystems::ProjectIndex::SourceFile::Match
   class << self
     def for(processed_source)
       return false unless valid_source?(processed_source.raw_source)

@@ -127,6 +127,8 @@ class RuboCop::Cop::Callbacksystems::PublicMethodsMustHaveTests < RuboCop::Cop::
 
         # A scope a macro names is still API a test reads, so the macro exempts every method but a scope.
         class MethodCoverage
+          include RuboCop::Callbacksystems::Helpers
+
           def initialize(definition, tested:, macro_referenced:)
             @definition = definition
             @tested = tested
@@ -149,7 +151,7 @@ class RuboCop::Cop::Callbacksystems::PublicMethodsMustHaveTests < RuboCop::Cop::
             end
 
             def scope?
-              definition.node.send_type? && definition.node.method?(:scope)
+              definition.node.send_type? && scope_definition?(definition.node)
             end
         end
     end

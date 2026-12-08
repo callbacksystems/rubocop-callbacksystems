@@ -1,24 +1,36 @@
 class RuboCop::Callbacksystems::ProjectIndex::Coverage
+  attr_reader :expected_files
+
   class << self
     def register(project_index, paths:)
-      self.cached = [ project_index, new(project_index, paths:) ]
+      coverage = new(project_index, paths:)
+      LOCK.synchronize { RECORDS[project_index] = Record.new(coverage.expected_files, coverage.complete?) }
     rescue
-      self.cached = [ project_index, nil ]
+      LOCK.synchronize { RECORDS.delete(project_index) }
     end
 
-    def complete?(project_index)
-      cached.then do |index, coverage|
-        coverage ? index.equal?(project_index) && coverage.complete? : false
+    def register_view(project_index, based_on:, files:)
+      LOCK.synchronize do
+        if (basis = RECORDS[based_on])
+          expected = (basis.expected_files | files).freeze
+          RECORDS[project_index] = Record.new(expected, expected == files)
+        end
       end
     end
 
+    def complete?(project_index)
+      LOCK.synchronize { RECORDS[project_index]&.complete? || false }
+    end
+
     private
-      attr_accessor :cached
+      LOCK = Mutex.new
+      RECORDS = ObjectSpace::WeakKeyMap.new
+      Record = Data.define(:expected_files, :complete?)
   end
 
   def initialize(project_index, paths:)
     @project_index = project_index
-    @expected_files = paths.to_set { RuboCop::Callbacksystems::ProjectIndex::SourceFile.new(it) }
+    @expected_files = paths.to_set { RuboCop::Callbacksystems::ProjectIndex::SourceFile.new(it) }.freeze
     @complete = missing_files.empty? || (supplemented? && indexed_files == expected_files)
   end
 
@@ -27,18 +39,14 @@ class RuboCop::Callbacksystems::ProjectIndex::Coverage
   end
 
   private
-    attr_reader :project_index, :expected_files, :complete
+    attr_reader :project_index, :complete
 
     def missing_files
       @missing_files ||= expected_files - indexed_files
     end
 
     def indexed_files
-      project_index.documents.filter_map do |document|
-        if document.uri.start_with?(RuboCop::Cop::ProjectIndexHelp::FILE_URI_PREFIX)
-          RuboCop::Callbacksystems::ProjectIndex::SourceFile.for_document(document)
-        end
-      end.to_set
+      RuboCop::Callbacksystems::ProjectIndex::SourceFile.indexed_in(project_index)
     end
 
     def supplemented?

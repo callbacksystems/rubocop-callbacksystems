@@ -3,6 +3,10 @@ module RuboCop::Callbacksystems::Helpers::Names
     node.type?(:sym, :str) ? node.value.to_s : node.source
   end
 
+  def symbol_value_of(node)
+    node.value if node&.sym_type?
+  end
+
   def declared_name_of(statement)
     case statement.type
     when :casgn, :lvasgn then statement.name
@@ -20,6 +24,10 @@ module RuboCop::Callbacksystems::Helpers::Names
 
   def name_without_sigil(name)
     name.to_s.sub(/\A(?:@@|@|\$)/, "")
+  end
+
+  def unrooted_constant_name_of(node)
+    constant_name_of(node)&.delete_prefix("::")
   end
 
   def constant_name_of(node)

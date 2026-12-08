@@ -4,6 +4,31 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
   self.cop_class = RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpart
   self.project_indexed = true
 
+  test "external_dependency_checksum includes the Rails schema even outside the index" do
+    cop = self.class.cop_class.new
+
+    assert_nil cop.external_dependency_checksum
+
+    source = "class Invoice < ActiveRecord::Base; end"
+    cop.project_index = project_index_for("app/models/invoice.rb" => source)
+    checksum = cop.external_dependency_checksum
+    create_file("db/schema.rb", "ActiveRecord::Schema.define {}")
+    cop.project_index = project_index_for("app/models/invoice.rb" => source)
+
+    assert_not_equal checksum, cop.external_dependency_checksum
+  end
+
+  test "external_dependency_checksum is available in a bundle without Active Record" do
+    cop = self.class.cop_class.new
+    cop.project_index = project_index_for("lib/invoice.rb" => "class Invoice; end")
+    with_framework = cop.external_dependency_checksum
+    specification = Gem.loaded_specs.delete("activerecord")
+
+    assert_not_equal with_framework, cop.external_dependency_checksum
+  ensure
+    Gem.loaded_specs["activerecord"] = specification if specification
+  end
+
   test "registers offense for bang method without counterpart" do
     assert_offense <<~RUBY
       class Example
@@ -23,6 +48,31 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
         end
       end
     RUBY
+  end
+
+  test "keeps checking plain classes when the Rails inventory is absent" do
+    framework = RuboCop::Callbacksystems::Rails::FrameworkMethods
+    installed = framework.installed
+    specification = Gem.loaded_specs.delete("activerecord")
+    framework.remove_instance_variable(:@installed)
+
+    offenses = assert_offense <<~RUBY, count: 1
+      class Invoice < ApplicationRecord
+        track = :to_s
+        public_send(track)
+
+        def publish! = nil
+      end
+
+      class Plain
+        def verify! = nil
+      end
+    RUBY
+
+    assert_includes offenses.first.message, "verify!"
+  ensure
+    Gem.loaded_specs["activerecord"] = specification
+    framework.instance_variable_set(:@installed, installed)
   end
 
   test "allows non-bang methods" do
@@ -498,6 +548,80 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
+  test "allows a singleton bang whose counterpart is copied by an alias from a separate file" do
+    files = {
+      "exports.rb" => <<~RUBY,
+        module Example
+          class << self
+            alias export module_function
+          end
+        end
+      RUBY
+      "save.rb" => <<~RUBY
+        require_relative "exports"
+
+        module Example
+          self.export
+
+          def save = persist
+        end
+      RUBY
+    }
+
+    assert_no_offense <<~RUBY, project_sources: files
+      require_relative "../save"
+
+      module Example
+        def self.save! = save || raise("not saved")
+      end
+    RUBY
+  end
+
+  test "reports an unrelated bang in a module that copies subsequent methods" do
+    assert_offense <<~RUBY
+      module Example
+        module_function
+
+        def save
+        end
+
+        def self.publish!
+        end
+      end
+    RUBY
+  end
+
+  test "module function mode applies only between the declaration and the next visibility section" do
+    offenses = assert_offense <<~RUBY, count: 2
+      module Example
+        def draft
+        end
+
+        module_function
+
+        def save
+        end
+
+        public
+
+        def publish
+        end
+
+        def self.draft!
+        end
+
+        def self.save!
+        end
+
+        def self.publish!
+        end
+      end
+    RUBY
+
+    assert_includes offenses.first.message, "`draft!`"
+    assert_includes offenses.last.message, "`publish!`"
+  end
+
   test "allows a singleton bang whose counterpart sits in a singleton class body" do
     assert_no_offense <<~RUBY
       class Example
@@ -803,10 +927,10 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
-  test "abstains when an externally defined ancestor has no indexed counterpart" do
+  test "reports when an ancestor defined in another file has no counterpart" do
     project_sources = { "app/models/base.rb" => "class Base; end" }
 
-    assert_no_offense <<~RUBY, project_sources:
+    assert_offense <<~RUBY, project_sources:
       class Specialized < Base
         def save!
         end
@@ -890,10 +1014,10 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
-  test "abstains when an unrelated indexed document has dynamic ancestry" do
+  test "reports when dynamic ancestry belongs to an unrelated namespace" do
     project_sources = { "app/models/other.rb" => "class Other < registry::Record; end" }
 
-    assert_no_offense <<~RUBY, project_sources:
+    assert_offense <<~RUBY, project_sources:
       class Example
         def save!
         end
@@ -1246,10 +1370,10 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
-  test "abstains when another file reopens the namespace without an indexed counterpart" do
+  test "reports when another file reopens the namespace without defining a counterpart" do
     project_sources = { "app/models/example_extension.rb" => "class Example; end" }
 
-    assert_no_offense <<~RUBY, project_sources:
+    assert_offense <<~RUBY, project_sources:
       class Example
         def save!
         end
@@ -1415,8 +1539,67 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
-  test "abstains when another document resolves constants reflectively" do
+  test "reports when another document only reads a constant reflectively" do
     project_sources = { "app/models/extension.rb" => "Object.const_get(:Anything)" }
+
+    assert_offense <<~RUBY, project_sources:
+      class Example
+        def save!
+        end
+      end
+    RUBY
+  end
+
+  test "reports when another document installs a different name on the namespace" do
+    project_sources = {
+      "app/models/extension.rb" => <<~RUBY
+        Example.define_singleton_method(:other) do
+        end
+      RUBY
+    }
+
+    assert_offense <<~RUBY, project_sources:
+      class Example
+        def self.save!
+        end
+      end
+    RUBY
+  end
+
+  test "reports when another document defines the name on an unrelated namespace" do
+    project_sources = { "app/models/other.rb" => "class Other; define_method(:save) {}; end" }
+
+    assert_offense <<~RUBY, project_sources:
+      class Example
+        def save!
+        end
+      end
+    RUBY
+  end
+
+  test "checks orphan methods when unrelated mutation sites have unresolved or missing arguments" do
+    project_sources = {
+      "lib/extension.rb" => <<~RUBY
+        Missing.define_method(:unrelated) {}
+        define_singleton_method(:elsewhere) {}
+
+        def invoke
+          public_send
+          define_method
+        end
+      RUBY
+    }
+
+    assert_offense <<~RUBY, project_sources:
+      class Example
+        def reconcile!
+        end
+      end
+    RUBY
+  end
+
+  test "finds definitions installed by reflective dispatch on the namespace" do
+    project_sources = { "lib/extension.rb" => "Example.send(:define_method, 'save') {}" }
 
     assert_no_offense <<~RUBY, project_sources:
       class Example
@@ -1426,13 +1609,49 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
-  test "abstains when a known namespace is mutated from another document" do
+  test "checks namespaced classes when unrelated runtime definitions use an unknown name" do
     project_sources = {
-      "app/models/extension.rb" => <<~RUBY
-        Example.define_singleton_method(:other) do
+      "lib/operations.rb" => <<~RUBY
+        module Operations
+          def configure(instance, name)
+            instance.define_singleton_method(name) {}
+            instance.public_send(name)
+          end
         end
       RUBY
     }
+
+    assert_offense <<~RUBY, project_sources:, count: 2
+      module Examples
+      end
+
+      class Examples::Task
+        class << self
+          def perform!
+          end
+        end
+
+        class Check
+          def perform!
+          end
+        end
+      end
+    RUBY
+  end
+
+  test "allows a counterpart added by evaluation on its namespace" do
+    project_sources = { "lib/extension.rb" => "Example.class_eval('def save; end')" }
+
+    assert_no_offense <<~RUBY, project_sources:
+      class Example
+        def save!
+        end
+      end
+    RUBY
+  end
+
+  test "allows an externally installed method with an unknown name on its namespace" do
+    project_sources = { "lib/extension.rb" => "Example.define_singleton_method(method_name) {}" }
 
     assert_no_offense <<~RUBY, project_sources:
       class Example
@@ -1442,13 +1661,80 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     RUBY
   end
 
-  test "abstains when another document defines methods dynamically" do
-    project_sources = { "app/models/other.rb" => "class Other; define_method(:save) {}; end" }
+  test "abstains when an indexed method installation can no longer be read" do
+    source = "class Example; def save!; end; end"
+    index = project_index_for(DEFAULT_FILE => source, "lib/extension.rb" => "Example.define_method(:save) {}")
+    File.delete(project.path_of("lib/extension.rb"))
+    investigation = CopTestCase::CopInvestigation.new \
+      self.class.cop_class, source, project.path_of(DEFAULT_FILE), nil, index
 
-    assert_no_offense <<~RUBY, project_sources:
-      class Example
-        def save!
+    assert_empty investigation.offenses
+  end
+
+  test "checks nested owners independently of unresolved framework ancestry" do
+    project_sources = { "app/models/application_record.rb" => "class ApplicationRecord < ActiveRecord::Base; end" }
+
+    assert_offense <<~RUBY, project_sources:, count: 1
+      class Invoice < ApplicationRecord
+        def finalize!
         end
+
+        class Draft
+          def finalize!
+          end
+        end
+      end
+    RUBY
+  end
+
+  test "checks model bang methods against Rails, the schema, and included concerns" do
+    project_sources = active_record_sources.merge("app/models/invoice/metadata.rb" => <<~RUBY)
+      module Invoice::Metadata
+        extend ActiveSupport::Concern
+
+        included do
+          has_many :entries
+        end
+      end
+    RUBY
+
+    offenses = assert_offense <<~RUBY, file: "app/models/invoice.rb", project_sources:, count: 1
+      class Invoice < ApplicationRecord
+        include Metadata
+        belongs_to :customer
+        validates :reference, presence: true
+        attribute :priority, :integer
+        scope :recent, -> { all }
+
+        def save!; end
+        def reference!; end
+        def customer!; end
+        def entries!; end
+        def priority!; end
+        def self.create!; end
+        def self.recent!; end
+        def self.find_by_reference!; end
+        def reconcile!; end
+      end
+    RUBY
+
+    assert_match(/reconcile!/, offenses.first.message)
+  end
+
+  test "preserves an application's name-dependent dispatch and unresolved mixins" do
+    assert_no_offense <<~RUBY, file: "app/models/invoice.rb", project_sources: active_record_sources
+      class Invoice < ApplicationRecord
+        def method_missing(name, ...)
+          super
+        end
+
+        def reconcile!; end
+      end
+
+      class ExternalInvoice < ApplicationRecord
+        include UnindexedBehavior
+
+        def reconcile!; end
       end
     RUBY
   end
@@ -1467,7 +1753,7 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
     revisions = revisions_of(source)
 
     assert_equal 1, revisions.offense_count
-    revisions.update("#{source}class Other; define_method(:save) {}; end\n")
+    revisions.update("class Example; define_method(:save) {}; def save!; end; end\n")
 
     assert_equal 0, revisions.offense_count
     revisions.update(source)
@@ -1532,6 +1818,23 @@ class RuboCop::Cop::Callbacksystems::NoBangMethodWithoutCounterpartTest < CopTes
   end
 
   private
+    def active_record_sources
+      {
+        "app/models/application_record.rb" => <<~RUBY,
+          class ApplicationRecord < ActiveRecord::Base
+            primary_abstract_class
+          end
+        RUBY
+        "db/schema.rb" => <<~RUBY
+          ActiveRecord::Schema[8.1].define do
+            create_table "invoices" do |table|
+              table.string "reference"
+            end
+          end
+        RUBY
+      }
+    end
+
     def repeated_offense_counts_for(source)
       revisions = revisions_of(source)
 

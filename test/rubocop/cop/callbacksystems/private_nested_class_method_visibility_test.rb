@@ -6,6 +6,20 @@ class PrivateNestedClassMethodVisibilityTest < CopTestCase
   self.cop_class = RuboCop::Cop::Callbacksystems::PrivateNestedClassMethodVisibility
   self.project_indexed = true
 
+  test "reports across unrelated external constant lookups" do
+    source = <<~RUBY
+      class Container
+        private
+          class Worker
+            def run; end
+          end
+      end
+    RUBY
+
+    assert_offense source, project_sources: { "lib/unrelated.rb" => "Container.const_get(:Other, false)\n" }
+    assert_no_offense source, project_sources: { "lib/related.rb" => "Container.const_get(:Worker, false)\n" }
+  end
+
   test "reads a receiverless new without mistaking it for the nested class" do
     assert_offense <<~RUBY
       class Foo

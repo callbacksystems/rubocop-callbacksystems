@@ -1,5 +1,4 @@
 require "test_helper"
-require "stringio"
 
 class SafeAutocorrectSemanticsTest < ActiveSupport::TestCase
   test "every correction declared safe has an executable semantic scenario" do
@@ -13,8 +12,6 @@ class SafeAutocorrectSemanticsTest < ActiveSupport::TestCase
   end
 
   private
-    Result = Data.define(:value, :output, :error)
-
     def configured_safe_cops
       YAML.load_file(RuboCop::Callbacksystems::Plugin::CONFIGURATION_PATH).filter_map do |name, settings|
         name if settings.is_a?(Hash) && settings["SafeAutoCorrect"]
@@ -23,31 +20,6 @@ class SafeAutocorrectSemanticsTest < ActiveSupport::TestCase
 
     def scenarios
       SCENARIOS
-    end
-
-    class Execution
-      def initialize(source)
-        @source = source
-      end
-
-      def result
-        @output = StringIO.new
-        @previous_output = $stdout
-        $stdout = output
-
-        evaluated_result
-      ensure
-        $stdout = previous_output
-      end
-
-      private
-        attr_reader :source, :output, :previous_output
-
-        def evaluated_result
-          Result.new(Module.new.module_eval(source, "(safe autocorrect scenario)", 1), output.string, nil)
-        rescue => error
-          Result.new(nil, output.string, [ error.class.name, error.message ])
-        end
     end
 
     class Scenario
@@ -60,29 +32,12 @@ class SafeAutocorrectSemanticsTest < ActiveSupport::TestCase
       end
 
       def failure
-        if corrected_source == source
-          "#{cop_name} did not correct its semantic scenario."
-        elsif original_result != corrected_result
-          <<~MESSAGE
-            #{cop_name} changed runtime behavior.
-            Original:  #{original_result.inspect}
-            Corrected: #{corrected_result.inspect}
-          MESSAGE
+        investigation = CopTestCase::CopInvestigation.new(cop_class, source, "example.rb")
+        semantics = AutocorrectSemantics.new(investigation, source:, execution: AutocorrectSemantics::Evaluation.new)
+        if (failure = semantics.failure(expected: :corrected))
+          "#{cop_name}\n#{failure}"
         end
       end
-
-      private
-        def corrected_source
-          @corrected_source ||= CopTestCase::CopInvestigation.new(cop_class, source, "example.rb").corrected_source
-        end
-
-        def original_result
-          @original_result ||= Execution.new(source).result
-        end
-
-        def corrected_result
-          @corrected_result ||= Execution.new(corrected_source).result
-        end
     end
 
     SCENARIOS = [
@@ -128,6 +83,27 @@ class SafeAutocorrectSemanticsTest < ActiveSupport::TestCase
         end
 
         Subject.new.value
+      RUBY
+      Scenario.new(RuboCop::Cop::Callbacksystems::EmptyLinesAroundConditionalBody, <<~RUBY),
+        def self.describe_ready(ready)
+          [<<~TEXT, if ready
+
+            Ready.
+
+            Submit now.
+          TEXT
+
+            print "Ready."
+            :ready
+
+          else
+
+            print "Wait."
+            :waiting
+          end]
+        end
+
+        [ describe_ready(true), describe_ready(false) ]
       RUBY
       Scenario.new(RuboCop::Cop::Callbacksystems::ExpandedEmptyClassOrModule, <<~RUBY),
         class Marker; end

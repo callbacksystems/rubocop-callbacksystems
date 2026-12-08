@@ -37,19 +37,23 @@
 #   end
 #
 class RuboCop::Cop::Callbacksystems::RestrictedControllerActions < RuboCop::Cop::Callbacksystems::Base
+  include RuboCop::Callbacksystems::ClassStructure::SourceAnalysis
+
   def on_def(node)
-    report Action.new(node)
+    report Action.new(node, controller_hierarchy:)
   end
 
   private
     class Action
       include RuboCop::Callbacksystems::Helpers
 
-      MESSAGE = "Only standard Rails actions (index, show, new, create, edit, update, destroy) are allowed in " \
-        "controllers. Extract `%<method>s` to a new controller."
+      MESSAGE = "Only standard Rails actions " \
+        "(#{RuboCop::Callbacksystems::Rails::ActionController::RESOURCE_ACTIONS.join(", ")}) " \
+        "are allowed in controllers. Extract `%<method>s` to a new controller."
 
-      def initialize(node)
+      def initialize(node, controller_hierarchy:)
         @node = node
+        @controller_hierarchy = controller_hierarchy
       end
 
       def offense
@@ -57,24 +61,20 @@ class RuboCop::Cop::Callbacksystems::RestrictedControllerActions < RuboCop::Cop:
       end
 
       private
-        attr_reader :node
+        attr_reader :node, :controller_hierarchy
 
         def restricted?
-          custom? && direct_method_definition?(node) && instance_method? && in_restricted_controller? &&
+          custom? && direct_instance_method?(node) && in_restricted_controller? &&
             public_method?(node)
         end
 
         def custom?
-          STANDARD_CONTROLLER_ACTIONS.exclude?(node.method_name)
-        end
-
-        def instance_method?
-          RuboCop::Callbacksystems::Methods::Domain.new(node).scope == :instance
+          RuboCop::Callbacksystems::Rails::ActionController::RESOURCE_ACTIONS.exclude?(node.method_name)
         end
 
         def in_restricted_controller?
-          enclosing_class_or_module_of(node).then do |controller|
-            controller_class?(controller) && !application_controller_class?(controller)
+          enclosing_class_or_module_of(node).then do |owner|
+            controller_hierarchy.includes_class?(owner) && !controller_hierarchy.application_controller?(owner)
           end
         end
 

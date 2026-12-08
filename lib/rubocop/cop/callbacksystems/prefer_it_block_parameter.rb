@@ -45,7 +45,6 @@ class RuboCop::Cop::Callbacksystems::PreferItBlockParameter < RuboCop::Cop::Call
       include RuboCop::Callbacksystems::Helpers
 
       MESSAGE = "Use `it` instead of explicit block parameter `|%<parameter>s|`."
-      METHOD_DEFINITIONS = %i[ define_method define_singleton_method ]
 
       def initialize(node)
         @node = node
@@ -81,7 +80,7 @@ class RuboCop::Cop::Callbacksystems::PreferItBlockParameter < RuboCop::Cop::Call
         end
 
         def method_definition?
-          METHOD_DEFINITIONS.include?(node.method_name)
+          RuboCop::Callbacksystems::Methods::Macros::DYNAMIC_DEFINITIONS.include?(node.method_name)
         end
 
         def nested_in_convertible_block?

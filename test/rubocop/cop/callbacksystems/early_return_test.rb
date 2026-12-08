@@ -257,6 +257,14 @@ class EarlyReturnTest < CopTestCase
     RUBY
   end
 
+  test "registers a return in the arguments to each with an empty block body" do
+    assert_offense <<~RUBY
+      def process(result)
+        items.each(result || return) {}
+      end
+    RUBY
+  end
+
   test "registers a next in arguments evaluated before a nested block" do
     assert_offense <<~RUBY
       items.each do |item|

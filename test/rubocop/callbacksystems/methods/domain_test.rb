@@ -129,4 +129,28 @@ class RuboCop::Callbacksystems::Methods::DomainTest < ActiveSupport::TestCase
     assert_equal RuboCop::Callbacksystems::Methods::Domain.new(method).identity,
       RuboCop::Callbacksystems::Methods::Domain.new(call).identity
   end
+
+  test "lexical_identity identifies the singleton sections without adding the implicit class side" do
+    ast = processed_source(<<~RUBY).ast
+      class Example
+        ordinary
+        class << self
+          class_side
+        end
+      end
+    RUBY
+    ordinary, singleton = ast.body.child_nodes
+    domain = RuboCop::Callbacksystems::Methods::Domain
+
+    assert_empty domain.new(ordinary).lexical_identity
+    assert_equal [ :self ], domain.new(singleton.body).lexical_identity
+  end
+
+  test "lexical_singleton_classes exposes the surrounding sections from outermost to innermost" do
+    source = "class Example; class << Example; class << self; def run; end; end; end; end"
+    method = method_named(source, :run)
+    sections = RuboCop::Callbacksystems::Methods::Domain.new(method).lexical_singleton_classes
+
+    assert_equal [ "Example", "self" ], sections.map { it.identifier.source }
+  end
 end

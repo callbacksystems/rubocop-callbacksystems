@@ -5,13 +5,21 @@ class RuboCop::Cop::Callbacksystems::NoTurboStreamInControllersTest < CopTestCas
 
   test "registers an explicitly self-qualified Turbo Stream builder" do
     assert_offense <<~RUBY, file: "app/controllers/messages_controller.rb"
-      self.turbo_stream.replace(@message)
+      class MessagesController < ApplicationController
+        def update
+          self.turbo_stream.replace(@message)
+        end
+      end
     RUBY
   end
 
   test "registers a safely navigated Turbo Stream builder" do
     assert_offense <<~RUBY, file: "app/controllers/messages_controller.rb"
-      turbo_stream&.replace(@message)
+      class MessagesController < ApplicationController
+        def update
+          turbo_stream&.replace(@message)
+        end
+      end
     RUBY
   end
 
@@ -87,6 +95,16 @@ class RuboCop::Cop::Callbacksystems::NoTurboStreamInControllersTest < CopTestCas
       module MessagesHelper
         def message_replacement
           turbo_stream.replace(@message, partial: "messages/form")
+        end
+      end
+    RUBY
+  end
+
+  test "does not apply to an unrelated module in the controllers directory" do
+    assert_no_offense <<~RUBY, file: "app/controllers/concerns/maintenance.rb"
+      module Maintenance
+        def report
+          turbo_stream.replace(@message)
         end
       end
     RUBY

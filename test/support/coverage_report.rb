@@ -1,5 +1,5 @@
 class CoverageReport
-  MINIMUM = 99
+  MINIMUM = 99.5
   KINDS = %i[ lines branches methods ]
 
   def initialize(results, root)

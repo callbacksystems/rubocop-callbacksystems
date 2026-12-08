@@ -67,7 +67,7 @@ class RuboCop::Callbacksystems::Methods::ReferenceEvidence
           when :block_pass then block_passes << node
           when :alias then alias_nodes << node
           when :str, :sym then literals << node
-          when :dstr, :dsym then interpolated_literals << node
+          else interpolated_literals << node
           end
         end
     end

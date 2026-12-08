@@ -21,6 +21,13 @@ class RuboCop::Callbacksystems::ProjectIndex::DiagnosticsTest < ActiveSupport::T
     assert_not diagnostics.any_named?("DynamicAncestor")
   end
 
+  test "named returns only the requested diagnostics" do
+    expected = diagnostic("DynamicAncestor", "file:///models.rb")
+    diagnostics = diagnostics_for ProjectIndex.new([ expected, diagnostic("ParseError", "file:///broken.rb") ])
+
+    assert_equal [ expected ], diagnostics.named("DynamicAncestor", "Other")
+  end
+
   test "within_definitions? finds diagnostics contained by a definition" do
     diagnostics = diagnostics_for ProjectIndex.new([
       diagnostic("DynamicAncestor", "file:///models.rb", line: 2),

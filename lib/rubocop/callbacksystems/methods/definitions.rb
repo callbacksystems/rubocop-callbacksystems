@@ -82,7 +82,9 @@ class RuboCop::Callbacksystems::Methods::Definitions
 
       def body_within_definition_block(child, kind:)
         unless context == :singleton
-          self.class.new(child, depth: kind == :class_methods ? 1 : 0, context: :definition_block)
+          self.class.new \
+            child, depth: kind == RuboCop::Callbacksystems::Rails::Concern::CLASS_METHODS ? 1 : 0,
+            context: :definition_block
         end
       end
 
@@ -147,8 +149,6 @@ class RuboCop::Callbacksystems::Methods::Definitions
     class Statement
       include RuboCop::Callbacksystems::Helpers
 
-      DEFINITION_BLOCKS = %i[ class_methods included prepended ].to_set
-
       def initialize(node, body:)
         @node = node
         @body = body
@@ -197,7 +197,7 @@ class RuboCop::Callbacksystems::Methods::Definitions
           call = call_of(node)
 
           if body.target_scope? && scope_definition?(call)
-            [ Definition.new(call, call.first_argument.value) ]
+            [ Definition.new(call, call.first_argument.value.to_sym) ]
           else
             []
           end
@@ -208,7 +208,7 @@ class RuboCop::Callbacksystems::Methods::Definitions
         end
 
         def known_definition_block?
-          any_block_type?(node) && call_on_self?(call_of(node)) && DEFINITION_BLOCKS.include?(node.method_name)
+          any_block_type?(node) && call_on_self?(call_of(node)) && RuboCop::Callbacksystems::Rails::Concern::DEFINITION_BLOCKS.include?(node.method_name)
         end
 
         def definition_block_body

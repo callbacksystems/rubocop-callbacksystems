@@ -11,6 +11,14 @@ module RuboCop::Callbacksystems::Helpers::Ranges
     blank_line_above(range) || blank_line_below(range) || range
   end
 
+  def statement_owns_line?(node)
+    StatementLine.new(node.source_range).owned?
+  end
+
+  def uninterrupted_statements?(statements)
+    statements.each_cons(2).none? { |above, below| code_between?(above.range, below.range) }
+  end
+
   # Statements with only blank lines between them share one range, so their removal takes one blank line, not one each.
   def statement_removal_ranges_of(source_ranges)
     source_ranges
@@ -39,7 +47,11 @@ module RuboCop::Callbacksystems::Helpers::Ranges
   end
 
   def carries_heredoc?(node)
-    node.each_node(:str, :dstr, :xstr).any? { it.loc?(:heredoc_body) }
+    heredoc_nodes_in(node).any?
+  end
+
+  def heredoc_nodes_in(node)
+    nodes_in(node, :str, :dstr, :xstr).select { it.loc?(:heredoc_body) }
   end
 
   def range_through_heredocs(node)
@@ -102,6 +114,27 @@ module RuboCop::Callbacksystems::Helpers::Ranges
     end
 
     def heredoc_ends_in(node)
-      node.each_node(:str, :dstr, :xstr).filter_map { it.loc.heredoc_end.end_pos if it.loc?(:heredoc_end) }
+      heredoc_nodes_in(node).map { it.loc.heredoc_end.end_pos }
+    end
+
+    class StatementLine
+      def initialize(range)
+        @range = range
+      end
+
+      def owned?
+        code_before.strip.empty? && (code_after.strip.empty? || code_after.lstrip.start_with?("#"))
+      end
+
+      private
+        attr_reader :range
+
+        def code_before
+          range.source_line[0...range.column]
+        end
+
+        def code_after
+          range.end.source_line[range.end.column..]
+        end
     end
 end

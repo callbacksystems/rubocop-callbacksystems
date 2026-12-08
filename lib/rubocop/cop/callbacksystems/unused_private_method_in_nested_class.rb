@@ -49,7 +49,7 @@ class RuboCop::Cop::Callbacksystems::UnusedPrivateMethodInNestedClass < RuboCop:
   end
 
   def on_class(node)
-    if project_index_reliable?
+    if project_index_complete?
       private_nested_classes_in(node).each do |nested_class|
         confined_declaration_of(nested_class)&.then do |declaration|
           report_each UnusedMethods.new(nested_class, declaration:, references: file_references)
@@ -153,7 +153,6 @@ class RuboCop::Cop::Callbacksystems::UnusedPrivateMethodInNestedClass < RuboCop:
       include RuboCop::Callbacksystems::Helpers
 
       MESSAGE = "Private method `%<method>s` in nested class `%<class>s` is never called. Remove it."
-      STRUCTURAL_METHODS = RuboCop::Callbacksystems::Methods::ImplicitInvocations::METHOD_NAMES
 
       def initialize(nested_class, declaration:, references:)
         @nested_class = nested_class
@@ -183,7 +182,8 @@ class RuboCop::Cop::Callbacksystems::UnusedPrivateMethodInNestedClass < RuboCop:
 
         def uncalled_methods
           private_methods_in(nested_class).reject do |method_node|
-            STRUCTURAL_METHODS.include?(method_node.method_name) || override?(method_node.method_name) ||
+            RuboCop::Callbacksystems::Methods::ImplicitInvocations::METHOD_NAMES.include?(method_node.method_name) ||
+              override?(method_node.method_name) ||
               referenced?(method_node.method_name)
           end
         end

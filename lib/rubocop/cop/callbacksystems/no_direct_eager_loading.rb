@@ -25,14 +25,20 @@
 #   end
 #
 class RuboCop::Cop::Callbacksystems::NoDirectEagerLoading < RuboCop::Cop::Callbacksystems::Base
+  include RuboCop::Callbacksystems::Rails::ActiveRecordMethods
+
   MESSAGE = "Don't use `%<method>s` outside `app/models`. Define a scope in the model instead."
+  RESTRICT_ON_SEND = EAGER_LOADING_METHODS | RuboCop::Callbacksystems::Methods::ReflectiveCall::REFLECTIVE_INVOCATIONS
 
   def on_new_investigation
     @custom_methods = CustomMethods.new(processed_source.ast)
   end
 
   def on_send(node)
-    add_offense(node, message: format(MESSAGE, method: node.method_name)) if direct_eager_loading?(node)
+    invocation = RuboCop::Callbacksystems::Methods::ReflectiveCall.new(node)
+    if direct_eager_loading?(node, invocation:)
+      add_offense(node, message: format(MESSAGE, method: invocation.operation))
+    end
   end
 
   alias on_csend on_send
@@ -40,9 +46,9 @@ class RuboCop::Cop::Callbacksystems::NoDirectEagerLoading < RuboCop::Cop::Callba
   private
     attr_reader :custom_methods
 
-    def direct_eager_loading?(node)
-      !model_file?(processed_source.file_path) && EAGER_LOADING_METHODS.include?(node.method_name) &&
-        node.arguments.any? && !custom_methods.defines?(node)
+    def direct_eager_loading?(node, invocation:)
+      !model_file?(processed_source.file_path) && EAGER_LOADING_METHODS.include?(invocation.operation) &&
+        invocation.arguments.any? && !custom_methods.defines?(node, invocation:)
     end
 
     # Explicit definitions distinguish an application method from the homonymous query API without guessing types.
@@ -53,11 +59,11 @@ class RuboCop::Cop::Callbacksystems::NoDirectEagerLoading < RuboCop::Cop::Callba
         @root = root
       end
 
-      def defines?(call)
-        if call_on_self?(call)
-          siblings.named(call.method_name, beside: call).any?
-        elsif call.receiver.const_type?
-          singleton_definition_for?(call)
+      def defines?(call, invocation:)
+        if invocation.on_self?
+          siblings.named(invocation.operation, beside: call).any?
+        elsif invocation.receiver.const_type?
+          singleton_definition_for?(invocation)
         else
           false
         end
@@ -70,16 +76,15 @@ class RuboCop::Cop::Callbacksystems::NoDirectEagerLoading < RuboCop::Cop::Callba
           @siblings ||= RuboCop::Callbacksystems::Methods::Siblings.new
         end
 
-        def singleton_definition_for?(call)
+        def singleton_definition_for?(invocation)
           singleton_definitions.any? do |definition|
-            definition.method?(call.method_name) && receiver_names_match?(call.receiver, definition:)
+            definition.method?(invocation.operation) && receiver_names_match?(invocation.receiver, definition:)
           end
         end
 
         def singleton_definitions
           @singleton_definitions ||= nodes_in(root, :def, :defs).select do |definition|
-            RuboCop::Callbacksystems::Methods::Domain.new(definition).identity == [ :self ] &&
-              direct_method_definition?(definition)
+            class_method_definition?(definition) && direct_method_definition?(definition)
           end
         end
 

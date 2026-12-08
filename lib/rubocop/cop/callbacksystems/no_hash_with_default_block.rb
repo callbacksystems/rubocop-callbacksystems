@@ -54,7 +54,7 @@ class RuboCop::Cop::Callbacksystems::NoHashWithDefaultBlock < RuboCop::Cop::Call
     end
 
     def core_collection_constructor?(node, *receivers)
-      node&.send_type? && node.method?(:new) && core_constant?(node.receiver) &&
+      node.method?(:new) && core_constant?(node.receiver) &&
         receivers.include?(node.receiver.short_name)
     end
 

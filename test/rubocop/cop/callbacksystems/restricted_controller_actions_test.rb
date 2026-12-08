@@ -170,7 +170,9 @@ class RuboCop::Cop::Callbacksystems::RestrictedControllerActionsTest < CopTestCa
   end
 
   test "applies to classes inheriting from custom base controller" do
-    assert_offense <<~RUBY, file: "app/controllers/admin/users_controller.rb"
+    bases = { "app/controllers/admin/base_controller.rb" => "class Admin::BaseController < ApplicationController; end" }
+
+    assert_offense <<~RUBY, file: "app/controllers/admin/users_controller.rb", project_sources: bases
       class Admin::UsersController < Admin::BaseController
         def activate
         end

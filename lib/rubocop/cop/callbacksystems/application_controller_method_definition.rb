@@ -32,10 +32,13 @@
 #   end
 #
 class RuboCop::Cop::Callbacksystems::ApplicationControllerMethodDefinition < RuboCop::Cop::Callbacksystems::Base
+  include RuboCop::Callbacksystems::ClassStructure::SourceAnalysis
+
   MESSAGE = "Don't define methods in ApplicationController. Extract to a concern and include it."
 
   def on_def(node)
-    if direct_method_definition?(node) && application_controller_class?(enclosing_class_or_module_of(node))
+    if direct_method_definition?(node) &&
+        controller_hierarchy.application_controller?(enclosing_class_or_module_of(node))
       add_offense(node, message: MESSAGE)
     end
   end

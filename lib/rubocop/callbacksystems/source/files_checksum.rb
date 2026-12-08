@@ -4,27 +4,30 @@ module RuboCop::Callbacksystems::Source::FilesChecksum
   extend self
 
   def for(patterns, root: Dir.pwd, include_contents: true)
-    Contents.new(Array(patterns), File.expand_path(root), include_contents:).checksum
+    directory = File.expand_path(root)
+    paths = Array(patterns).flat_map { Dir.glob(File.join(directory, it)) }
+    Contents.new(paths, root: directory, include_contents:).checksum
+  end
+
+  def for_paths(paths)
+    Contents.new(paths, root: Dir.pwd, include_contents: true).checksum
   end
 
   private
     class Contents
-      def initialize(patterns, root, include_contents:)
-        @patterns = patterns
+      def initialize(paths, root:, include_contents:)
+        @paths = paths
         @root = root
         @include_contents = include_contents
       end
 
       def checksum
-        Digest::SHA256.new.tap { |digest| matching.each { append(it, to: digest) } }.hexdigest
+        files = paths.select { File.file?(it) }.uniq.sort
+        Digest::SHA256.new.tap { |digest| files.each { append(it, to: digest) } }.hexdigest
       end
 
       private
-        attr_reader :patterns, :root, :include_contents
-
-        def matching
-          patterns.flat_map { Dir.glob(File.join(root, it)) }.select { File.file?(it) }.uniq.sort
-        end
+        attr_reader :paths, :root, :include_contents
 
         def append(path, to:)
           to << relative_path_for(path) << "\0"

@@ -96,7 +96,7 @@ class RuboCop::Cop::Callbacksystems::EarlyReturn < RuboCop::Cop::Callbacksystems
 
         def handled_by_each_search?(exit)
           returning? && exit.each_ancestor(:any_block).any? do |block|
-            block.method?(:each) && block.body&.source_range&.contains?(exit.source_range) &&
+            block.method?(:each) && block.body&.then { it.source_range.contains?(exit.source_range) } &&
               conditional_return_of_block_argument?(exit, block: block)
           end
         end

@@ -207,7 +207,7 @@ class RuboCop::Cop::Callbacksystems::PreferPositiveWrap < RuboCop::Cop::Callback
         end
 
         def happy_heredocs
-          happy.flat_map { it.each_node(:str, :dstr, :xstr).select { it.loc?(:heredoc_body) } }
+          happy.flat_map { heredoc_nodes_in(it) }
         end
 
         def correct(corrector)

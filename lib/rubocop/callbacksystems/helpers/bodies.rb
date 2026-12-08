@@ -1,4 +1,6 @@
 module RuboCop::Callbacksystems::Helpers::Bodies
+  LOOP_TYPES = %i[ while while_post until until_post for ]
+
   def assignment_count(body, *types)
     ScopedAssignments.new(body, types).to_set { variable_name_of(it) }.size
   end
@@ -18,6 +20,14 @@ module RuboCop::Callbacksystems::Helpers::Bodies
 
   def lexical_definition?(node)
     node.type?(:def, :defs, :class, :module, :sclass)
+  end
+
+  def repeated_execution_scope?(node)
+    any_block_type?(node) || loop_type?(node) || node.type?(:rescue, :resbody)
+  end
+
+  def loop_type?(node)
+    node.type?(*LOOP_TYPES)
   end
 
   def statements_before(node)

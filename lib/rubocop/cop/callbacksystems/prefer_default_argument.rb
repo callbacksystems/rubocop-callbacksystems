@@ -75,7 +75,7 @@ class RuboCop::Cop::Callbacksystems::PreferDefaultArgument < RuboCop::Cop::Callb
         end
 
         def leading
-          @leading ||= statements.map { Fallback.new(it, method_node) }.take_while(&:fallback?).uniq(&:name)
+          @leading ||= statements.map { Statement.new(it, method_node) }.take_while(&:fallback?).uniq(&:name)
         end
 
         # Ruby allows one group of optional positional parameters, so a recommendation must not open a second one.
@@ -106,7 +106,7 @@ class RuboCop::Cop::Callbacksystems::PreferDefaultArgument < RuboCop::Cop::Callb
         end
     end
 
-    class Fallback
+    class Statement
       include RuboCop::Callbacksystems::Helpers
       extend RuboCop::AST::NodePattern::Macros
 

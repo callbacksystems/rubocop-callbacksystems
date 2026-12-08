@@ -56,22 +56,23 @@ class RuboCop::Callbacksystems::Helpers::NodeTypesTest < HelpersTestCase
     assert_not Helpers.delegate_macro?(processed_source("self.delegate :name, to: :board").ast)
   end
 
-  test "mixin_macro? returns true for a receiver-less mixin macro" do
-    node = processed_source("include Enumerable").ast
-
-    assert Helpers.mixin_macro?(node)
+  test "singleton_class_on_self? recognizes only the argumentless singleton class of self" do
+    assert Helpers.singleton_class_on_self?(processed_source("singleton_class").ast)
+    assert Helpers.singleton_class_on_self?(processed_source("self.singleton_class").ast)
+    assert_not Helpers.singleton_class_on_self?(processed_source("other.singleton_class").ast)
+    assert_not Helpers.singleton_class_on_self?(processed_source("singleton_class(argument)").ast)
+    assert_not Helpers.singleton_class_on_self?(processed_source("class").ast)
   end
 
-  test "mixin_macro? returns false for other receiver-less calls" do
-    node = processed_source("delegate :size, to: :node").ast
-
-    assert_not Helpers.mixin_macro?(node)
+  test "call_on_self? recognizes implicit and explicit self calls" do
+    assert Helpers.call_on_self?(processed_source("work").ast)
+    assert Helpers.call_on_self?(processed_source("self.work").ast)
   end
 
-  test "mixin_macro? returns false when the macro has a receiver" do
-    node = processed_source("other.include Enumerable").ast
-
-    assert_not Helpers.mixin_macro?(node)
+  test "call_on_self? rejects another receiver and a non-call" do
+    assert_not Helpers.call_on_self?(processed_source("worker.work").ast)
+    assert_not Helpers.call_on_self?(processed_source("42").ast)
+    assert_not Helpers.call_on_self?(nil)
   end
 
   test "association_macro? returns true for every receiver-less association macro" do
@@ -87,17 +88,6 @@ class RuboCop::Callbacksystems::Helpers::NodeTypesTest < HelpersTestCase
     node = processed_source("validates :name, presence: true").ast
 
     assert_not Helpers.association_macro?(node)
-  end
-
-  test "call_on_self? recognizes implicit and explicit self calls" do
-    assert Helpers.call_on_self?(processed_source("work").ast)
-    assert Helpers.call_on_self?(processed_source("self.work").ast)
-  end
-
-  test "call_on_self? rejects another receiver and a non-call" do
-    assert_not Helpers.call_on_self?(processed_source("worker.work").ast)
-    assert_not Helpers.call_on_self?(processed_source("42").ast)
-    assert_not Helpers.call_on_self?(nil)
   end
 
   test "singleton_section? returns true for class << self" do

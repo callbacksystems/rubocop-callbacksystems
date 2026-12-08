@@ -3,7 +3,6 @@ class RuboCop::Callbacksystems::ProjectIndex::NestedClassConfinement
   include RuboCop::Callbacksystems::Helpers
 
   CONSTRUCTION_METHODS = %i[ allocate new ]
-  MIXIN_METHODS = %i[ extend include prepend ]
   CLASS_BODY_PRIMITIVES = %i[
     alias_method attr attr_accessor attr_reader attr_writer deprecate_constant module_function
     private private_class_method private_constant protected public public_class_method public_constant
@@ -41,7 +40,7 @@ class RuboCop::Callbacksystems::ProjectIndex::NestedClassConfinement
 
     def mixin_used?
       sends.any? do |send_node|
-        call_on_self?(send_node) && MIXIN_METHODS.include?(send_node.method_name)
+        call_on_self?(send_node) && RuboCop::Callbacksystems::Methods::Macros::MIXINS.include?(send_node.method_name)
       end
     end
 

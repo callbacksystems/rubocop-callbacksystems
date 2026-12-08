@@ -203,7 +203,7 @@ class RuboCop::Cop::Callbacksystems::PreferMethodOverLambda < RuboCop::Cop::Call
 
             def regexp_occurrences
               nodes_in(tree, :match_with_lvasgn).flat_map do |match|
-                match.children.first.to_regexp.named_captures.each_key.map { Occurrence.new(match, it.to_sym) }
+                regexp_capture_names_of(match).map { Occurrence.new(match, it) }
               end
             end
         end

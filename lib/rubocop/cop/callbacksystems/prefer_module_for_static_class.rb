@@ -40,7 +40,7 @@ class RuboCop::Cop::Callbacksystems::PreferModuleForStaticClass < RuboCop::Cop::
   include RuboCop::Callbacksystems::ProjectIndex::Support
 
   def on_class(node)
-    if project_index_reliable?
+    if project_index_complete?
       inspect_candidate StaticClass.new(node), node:
     end
   end
@@ -61,16 +61,11 @@ class RuboCop::Cop::Callbacksystems::PreferModuleForStaticClass < RuboCop::Cop::
     end
 
     def class_required?(declaration)
-      inherited_callback_observable? || definitions_in_other_files(declaration.definitions).any? ||
+      project_inheritance_hooks.observable? || definitions_in_other_files(declaration.definitions).any? ||
         !declaration.definitions.one? ||
         declaration.descendants.any? { it.name != declaration.name } ||
+        !project_reflection.class_uses_known?(declaration) ||
         !project_references.compatible_with_module?(declaration)
-    end
-
-    def inherited_callback_observable?
-      [ project_index["Object"].singleton_class, project_index["Class"] ].compact.any? do |namespace|
-        namespace.find_member("inherited()")&.definitions&.any?
-      end
     end
 
     def project_references

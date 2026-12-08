@@ -35,6 +35,14 @@ class RuboCop::Callbacksystems::Source::FilesChecksumTest < ActiveSupport::TestC
     end
   end
 
+  test "for_paths tracks a literal path containing glob characters" do
+    path = create_file "lib/engine[1].rb", "class Engine; end"
+
+    assert_changes -> { RuboCop::Callbacksystems::Source::FilesChecksum.for_paths([ path ]) } do
+      create_file "lib/engine[1].rb", "class UpdatedEngine; end"
+    end
+  end
+
   private
     def checksum(include_contents: true)
       RuboCop::Callbacksystems::Source::FilesChecksum.for("test/**/*_test.rb", root: project.path, include_contents:)

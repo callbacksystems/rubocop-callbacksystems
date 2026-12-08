@@ -5,13 +5,13 @@ class RuboCopCommand
     @project = project
   end
 
-  def run(*arguments)
+  def run(*arguments, stdin_data: "")
     Open3.capture3(
       { "BUNDLE_GEMFILE" => File.expand_path("../../Gemfile", __dir__), "RUBOCOP_OPTS" => nil },
       RbConfig.ruby,
       Gem.bin_path("rubocop", "rubocop"),
       *arguments,
-      chdir: project.path
+      chdir: project.path, stdin_data:
     )
   end
 

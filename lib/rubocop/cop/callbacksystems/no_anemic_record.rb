@@ -77,7 +77,7 @@ class RuboCop::Cop::Callbacksystems::NoAnemicRecord < RuboCop::Cop::Callbacksyst
         delegate :reading_methods_of, to: :read_index, private: true
 
         def read_index
-          @read_index ||= ReadIndex.new(nodes_in(ast, :send, :csend).map { Read.new(it, local_variables:) })
+          @read_index ||= Read::Index.new(nodes_in(ast, :send, :csend).map { Read.new(it, local_variables:) })
         end
 
         def reached
@@ -86,30 +86,6 @@ class RuboCop::Cop::Callbacksystems::NoAnemicRecord < RuboCop::Cop::Callbacksyst
 
         def candidates
           nodes_in(ast, :hash).map { Record.new(it) }.select { it.travels? && it.fields.size >= min_fields }
-        end
-    end
-
-    # Field reads grouped by the object carrying them, so each record visits only its own reads.
-    class ReadIndex
-      def initialize(reads)
-        @by_container = {}.compare_by_identity
-        reads.each { add(it) if it.field && it.home }
-      end
-
-      def reading_methods_of(record)
-        reads_for(record).filter_map { it.reader if record.fields.include?(it.field) }
-      end
-
-      private
-        attr_reader :by_container
-
-        def add(read)
-          homes = by_container[read.container] ||= {}
-          (homes[read.home] ||= []) << read
-        end
-
-        def reads_for(record)
-          by_container.fetch(record.container) { {} }.fetch(record.home) { [] }
         end
     end
 
@@ -172,6 +148,30 @@ class RuboCop::Cop::Callbacksystems::NoAnemicRecord < RuboCop::Cop::Callbacksyst
         def method_home_of(expression)
           Home.new(:method, expression.method_name, method_domain) if bare_send?(expression) ||
             expression.receiver.self_type?
+        end
+
+        # Field reads grouped by the object carrying them, so each record visits only its own reads.
+        class Index
+          def initialize(reads)
+            @by_container = {}.compare_by_identity
+            reads.each { add(it) if it.field && it.home }
+          end
+
+          def reading_methods_of(record)
+            reads_for(record).filter_map { it.reader if record.fields.include?(it.field) }
+          end
+
+          private
+            attr_reader :by_container
+
+            def add(read)
+              homes = by_container[read.container] ||= {}
+              (homes[read.home] ||= []) << read
+            end
+
+            def reads_for(record)
+              by_container.fetch(record.container) { {} }.fetch(record.home) { [] }
+            end
         end
     end
 

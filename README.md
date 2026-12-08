@@ -1,7 +1,6 @@
 # rubocop-callbacksystems
 
-A RuboCop plugin for the Callback Systems Ruby style in Rails applications and Ruby gems. It includes the
-`Callbacksystems/` cops and a shared configuration for RuboCop, rubocop-rails, rubocop-performance and rubocop-minitest.
+A RuboCop plugin for the Callback Systems Ruby style in Rails applications and Ruby gems. It includes the `Callbacksystems/` cops and a shared configuration for RuboCop, rubocop-rails, rubocop-performance and rubocop-minitest.
 
 ## Installation
 
@@ -27,24 +26,22 @@ This loads the plugin, enables every `Callbacksystems/` cop and applies the shar
 bundle exec rubocop
 ```
 
-To use the cops with your own RuboCop configuration, load just the plugin:
+To use the cops with your own RuboCop configuration, load the plugin directly.
 
 ```yaml
 plugins:
   - rubocop-callbacksystems
 ```
 
+Both setups use RuboCop's version detection and fall back to Ruby 4.0.
+
 ## Cops
 
-Most cops apply to `app/`, `lib/` or `test/`. See [the cop reference](docs/cops.md) for the rules and
-[`config/default.yml`](config/default.yml) for their options and paths.
+Most cops apply to `app/`, `lib/` or `test/`. See [the cop reference](docs/cops.md) for the rules and [`config/default.yml`](config/default.yml) for their options and paths.
 
 ## Active Support
 
-The cops recommend Active Support methods such as `many?`, `excluding`, `squish`, ordinal array readers,
-`stringify_keys` and `symbolize_keys`. Rails loads these when it boots. In a plain Ruby application or gem, require
-`active_support/all` or the corresponding `active_support/core_ext` files at runtime. Loading the plugin for linting
-does not make these methods available in your application.
+The cops recommend Active Support methods such as `many?`, `excluding`, `squish`, ordinal array readers, `stringify_keys` and `symbolize_keys`. Rails loads these when it boots. In a plain Ruby application or gem, require `active_support/all` or the corresponding `active_support/core_ext` files at runtime. Loading the plugin for linting does not make these methods available in your application.
 
 ## Customizing
 

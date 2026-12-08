@@ -4,6 +4,23 @@ class UnusedPrivateMethodInNestedClassTest < CopTestCase
   self.cop_class = RuboCop::Cop::Callbacksystems::UnusedPrivateMethodInNestedClass
   self.project_indexed = true
 
+  test "reports across unrelated external constant lookups" do
+    source = <<~RUBY
+      class Container
+        private
+          class Worker
+            def run; end
+
+            private
+              def unused; end
+          end
+      end
+    RUBY
+
+    assert_offense source, project_sources: { "lib/unrelated.rb" => "Container.const_get(:Other, false)\n" }
+    assert_no_offense source, project_sources: { "lib/related.rb" => "Container.const_get(:Worker, false)\n" }
+  end
+
   test "registers offense for unused private method in private nested class" do
     offenses = assert_offense <<~RUBY, count: 1, file: "app/models/foo.rb"
       class Foo
@@ -777,6 +794,23 @@ class UnusedPrivateMethodInNestedClassTest < CopTestCase
           class Worker
             private
               def unused; end
+          end
+      end
+    RUBY
+  end
+
+  test "an interpolated name can refer to a method with that prefix" do
+    assert_no_offense <<~'RUBY'
+      class Container
+        def configured_name
+          "prepare_#{mode}"
+        end
+
+        private
+          class Worker
+            private
+              def prepare_batch
+              end
           end
       end
     RUBY

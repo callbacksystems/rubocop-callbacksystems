@@ -103,7 +103,7 @@ class RuboCop::Cop::Callbacksystems::NoTapCollectionBuilding < RuboCop::Cop::Cal
         attr_reader :block
 
         def default_block?
-          block&.any_block_type? && argument_names.size == 2 && block.argument_list.all?(&:arg_type?)
+          block.any_block_type? && argument_names.size == 2 && block.argument_list.all?(&:arg_type?)
         end
 
         def argument_names
@@ -115,7 +115,7 @@ class RuboCop::Cop::Callbacksystems::NoTapCollectionBuilding < RuboCop::Cop::Cal
         end
 
         def hash_argument_assigned?
-          assignment&.call_type? && assignment.method?(:[]=) && assignment.receiver&.lvar_type? &&
+          assignment&.call_type? && assignment.method?(:[]=) && assignment.receiver.lvar_type? &&
             assignment.receiver.name == argument_names.first
         end
 

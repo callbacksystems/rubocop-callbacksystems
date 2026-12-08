@@ -17,6 +17,7 @@ class RuboCop::Callbacksystems::Plugin < LintRoller::Plugin
   end
 
   def rules(context)
+    RuboCop::TargetRuby::Default.prepend(RuboCop::Callbacksystems::TargetRubyDefault)
     LintRoller::Rules.new(type: :path, config_format: :rubocop, value: CONFIGURATION_PATH)
   end
 

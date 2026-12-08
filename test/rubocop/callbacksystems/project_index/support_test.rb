@@ -11,39 +11,29 @@ class RuboCop::Callbacksystems::ProjectIndex::SupportTest < ActiveSupport::TestC
     assert_nil Probe.new.external_dependency_checksum
   end
 
-  test "project_index_reliable? accepts a complete static project" do
+  test "project_index_complete? accepts a complete static project" do
     source = "class Example; end\n"
     path = create_file("lib/example.rb", source)
     index = project_index_for(path)
 
     probe = Probe.new(index, path:, source:)
 
-    assert probe.index_reliable?
-    assert probe.index_reliable?
+    assert probe.index_complete?
+    assert probe.index_complete?
   end
 
-  test "project_index_reliable? rejects reflection introduced into the same index" do
+  test "project_index_complete? reads the indexed revision after an in-memory edit" do
     source = "class Example; end\n"
     path = create_file("lib/example.rb", source)
     index = project_index_for(path)
     processed_source = RuboCop::ProcessedSource.new(source, RUBY_VERSION.to_f, path)
     corrected = "#{source}Object.const_get(:Example)\n"
 
-    assert Probe.new(index, processed_source:).index_reliable?
+    assert Probe.new(index, processed_source:).index_complete?
+    assert_not Probe.new(index, path:, source: corrected).index_complete?
     assert RuboCop::Callbacksystems::ProjectIndex::Freshness.update(index, processed_source, corrected)
-    assert_not Probe.new(index, path:, source: corrected).index_reliable?
-  end
-
-  test "project_index_reliable? accepts a revision after opaque reflection is removed" do
-    source = "class Example; end\nObject.const_get(:Example)\n"
-    path = create_file("lib/example.rb", source)
-    index = project_index_for(path)
-    processed_source = RuboCop::ProcessedSource.new(source, RUBY_VERSION.to_f, path)
-    corrected = "class Example; end\n"
-
-    assert_not Probe.new(index, processed_source:).index_reliable?
-    assert RuboCop::Callbacksystems::ProjectIndex::Freshness.update(index, processed_source, corrected)
-    assert Probe.new(index, path:, source: corrected).index_reliable?
+    assert Probe.new(index, path:, source: corrected).index_complete?
+    assert_not Probe.new(index, processed_source:).index_complete?
   end
 
   test "project_declaration_reliable? localizes invalid method visibility" do
@@ -88,8 +78,8 @@ class RuboCop::Callbacksystems::ProjectIndex::SupportTest < ActiveSupport::TestC
         project_declaration_reliable?(declaration)
       end
 
-      def index_reliable?
-        project_index_reliable?
+      def index_complete?
+        project_index_complete?
       end
 
       private

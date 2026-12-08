@@ -1,7 +1,7 @@
 require "test_helper"
 
 class RuboCop::Callbacksystems::Autocorrection::RehearsalTest < ActiveSupport::TestCase
-  include SourceParsing, TextEditing
+  include TextEditing
 
   test "empty? is true for a correction that touches nothing" do
     assert_predicate rehearsal("value = 1 # note\n") { nil }, :empty?
@@ -21,8 +21,13 @@ class RuboCop::Callbacksystems::Autocorrection::RehearsalTest < ActiveSupport::T
     assert_not_predicate rehearsal("value = 1\n") { it.replace("1", "(") }, :parses?
   end
 
-  test "parses? honors a target Ruby version handled by the legacy parser" do
-    assert_predicate rehearsal("value = 1 # note\n", ruby_version: 2.7) { it.replace("1", "2") }, :parses?
+  test "parses? checks rewrites with each Prism engine" do
+    source = "value = 1 # note\n"
+
+    prism_engines.each do |parser_engine|
+      assert_predicate rehearsal(source, parser_engine:) { it.replace("1", "2") }, :parses?
+      assert_not_predicate rehearsal(source, parser_engine:) { it.replace("1", "(") }, :parses?
+    end
   end
 
   test "keeps_comments? is true while every comment survives" do
@@ -45,13 +50,28 @@ class RuboCop::Callbacksystems::Autocorrection::RehearsalTest < ActiveSupport::T
     assert_not_predicate rehearsal(source) { it.replace("value = 1 # note", "value = 2") }, :keeps_comments?
   end
 
-  test "keeps_comments? reads comments through the parser selected for an older target Ruby" do
-    assert_predicate rehearsal("value = 1 # note\n", ruby_version: 2.7) { it.replace("1", "2") }, :keeps_comments?
+  test "keeps_comments? checks rewrites with each Prism engine" do
+    source = "=begin\nNote\n=end\nvalue = 1 # detail\n"
+
+    prism_engines.each do |parser_engine|
+      assert_predicate rehearsal(source, parser_engine:) { it.replace("1", "2") }, :keeps_comments?
+      assert_not_predicate rehearsal(source, parser_engine:) { it.remove("# detail") }, :keeps_comments?
+    end
   end
 
   private
-    def rehearsal(source, ruby_version: RUBY_VERSION.to_f, &correction)
-      processed = RuboCop::ProcessedSource.new(source, ruby_version)
+    def rehearsal(source, parser_engine: :default, &correction)
+      processed = RuboCop::ProcessedSource.new(source, RUBY_VERSION.to_f, parser_engine:)
       RuboCop::Callbacksystems::Autocorrection::Rehearsal.new(edits_for(correction), processed)
+    end
+
+    def prism_engines
+      %i[ parser_prism prism ].select do |parser_engine|
+        RuboCop::ProcessedSource.new("", RUBY_VERSION.to_f, parser_engine:).valid_syntax?
+      rescue ArgumentError => error
+        raise unless error.message.start_with?("The keyword argument `parser_engine` accepts")
+
+        false
+      end
     end
 end

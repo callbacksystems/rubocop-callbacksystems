@@ -1,4 +1,5 @@
 require "test_helper"
+require "open3"
 
 class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < CopTestCase
   self.cop_class = RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClass
@@ -74,7 +75,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
   test "allows a constant already declaring the class" do
     assert_no_offense <<~RUBY
       class Configuration
-        Error = Class.new(StandardError)
+        Error = ::Class.new(StandardError)
       end
     RUBY
   end
@@ -91,7 +92,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       RUBY
       <<~RUBY
         class Configuration
-          Error = Class.new(StandardError)
+          Error = ::Class.new(StandardError)
 
           def call
           end
@@ -109,7 +110,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       RUBY
       <<~RUBY
         class Configuration
-          Marker = Class.new
+          Marker = ::Class.new
         end
     RUBY
   end
@@ -124,7 +125,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       RUBY
       <<~RUBY
         class Configuration
-          Marker = Class.new # opening
+          Marker = ::Class.new # opening
           # closing
         end
       RUBY
@@ -133,19 +134,19 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
   test "keeps tab indentation when comments need new lines" do
     assert_correction \
       "class Configuration\n#{TAB}class Marker # opening\n#{TAB}end # closing\nend\n",
-      "class Configuration\n#{TAB}Marker = Class.new # opening\n#{TAB}# closing\nend\n"
+      "class Configuration\n#{TAB}Marker = ::Class.new # opening\n#{TAB}# closing\nend\n"
   end
 
   test "corrects a nested class that follows other code on its line" do
     assert_correction \
       "class Configuration; class Marker; end; end\n",
-      "class Configuration; Marker = Class.new; end\n"
+      "class Configuration; Marker = ::Class.new; end\n"
   end
 
   test "corrects a nested class that follows multibyte source on its line" do
     assert_correction \
       "class Configuration; \"é\"; class Marker; end; ready; end\n",
-      "class Configuration; \"é\"; Marker = Class.new; ready; end\n"
+      "class Configuration; \"é\"; Marker = ::Class.new; ready; end\n"
   end
 
   test "keeps comments in their source order around the declaration" do
@@ -160,7 +161,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       <<~RUBY
         class Configuration
           # why it exists
-          Marker = Class.new # Marker
+          Marker = ::Class.new # Marker
         end
       RUBY
   end
@@ -172,7 +173,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       end
     RUBY
       class Configuration
-        Marker = Class.new; register # register the marker
+        Marker = ::Class.new; register # register the marker
       end
     CORRECTED
   end
@@ -183,7 +184,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
         class Marker; end; end # Configuration
     RUBY
       class Configuration
-        Marker = Class.new; end # Configuration
+        Marker = ::Class.new; end # Configuration
     CORRECTED
   end
 
@@ -197,7 +198,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       end
     RUBY
       class Configuration
-        Error = Class.new(::
+        Error = ::Class.new(::
           # The portable base.
           StandardError)
       end
@@ -242,7 +243,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       end
     RUBY
       RESULT = class Configuration
-        Marker = Class.new
+        Marker = ::Class.new
         ready
       end
     CORRECTED
@@ -259,7 +260,7 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
       end
     RUBY
       class Configuration
-        Marker = Class.new
+        Marker = ::Class.new
 
         class Marker
           def call; end
@@ -304,6 +305,20 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
           end
         RUBY
       }
+  end
+
+  test "keeps an empty declaration that can reopen the same class on another iteration" do
+    assert_uncorrectable_offense <<~RUBY, project_sources: {}
+      module Outer
+        classes = []
+        2.times do
+          class Item
+          end
+          classes << const_get(:Item)
+        end
+        classes.first.equal?(classes.last)
+      end
+    RUBY
   end
 
   test "leaves a reopening of an external core class for a human" do
@@ -378,6 +393,22 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
     RUBY
   end
 
+  test "corrects safely when a different constant shadows Class" do
+    source = <<~RUBY
+      module Configuration
+        const_set(:Class, Struct.new(:marker))
+        class Marker; end
+      end
+    RUBY
+
+    assert_correction source, <<~RUBY
+      module Configuration
+        const_set(:Class, Struct.new(:marker))
+        Marker = ::Class.new
+      end
+    RUBY
+  end
+
   test "leaves an argumentless reflective declaration for a human" do
     assert_uncorrectable_offense <<~RUBY
       class Configuration
@@ -387,11 +418,251 @@ class RuboCop::Cop::Callbacksystems::PreferClassNewForEmptyNestedClassTest < Cop
     RUBY
   end
 
-  test "leaves a reflective declaration of another constant for a human" do
-    assert_uncorrectable_offense <<~RUBY
+  test "corrects a class even when a different constant in its namespace is autoloaded" do
+    source = <<~RUBY
       class Configuration
         autoload :Other, "other"
         class Marker; end
+      end
+    RUBY
+
+    assert_correction source, <<~RUBY
+      class Configuration
+        autoload :Other, "other"
+        Marker = ::Class.new
+      end
+    RUBY
+  end
+
+  test "reports without replacing a declaration whose superclass callback can observe its name" do
+    assert_uncorrectable_offense <<~RUBY
+      class Base
+        def self.inherited(subclass)
+          record(subclass.name)
+        end
+      end
+
+      class Configuration
+        class Marker < Base; end
+      end
+    RUBY
+  end
+
+  test "reports without replacing a declaration whose superclass is computed at runtime" do
+    assert_uncorrectable_offense <<~RUBY
+      class Configuration
+        class Marker < resolve_base; end
+      end
+    RUBY
+  end
+
+  test "reports without replacing a declaration when a superclass gains an inherited hook from another file" do
+    sources = {
+      "lib/parent.rb" => <<~RUBY
+        module ParentHooks
+          def inherited(child)
+            record(child.name)
+          end
+        end
+
+        class Parent
+          send(:extend, ParentHooks)
+        end
+      RUBY
+    }
+
+    assert_uncorrectable_offense <<~RUBY, project_sources: sources
+      class Configuration
+        class Marker < Parent; end
+      end
+    RUBY
+  end
+
+  test "reports without replacing a class observed by a hook prepended to the superclass singleton" do
+    sources = {
+      "lib/parent.rb" => <<~RUBY
+        module ParentHooks
+          def inherited(child)
+            record(child.name)
+          end
+        end
+
+        class Parent
+          class << self
+            public_send(:prepend, ParentHooks)
+          end
+        end
+      RUBY
+    }
+
+    assert_uncorrectable_offense <<~RUBY, project_sources: sources
+      class Configuration
+        class Marker < Parent; end
+      end
+    RUBY
+  end
+
+  test "reports without replacing a class observed by a hook included directly in the superclass singleton" do
+    assert_uncorrectable_offense <<~RUBY
+      module ParentHooks
+        def inherited(child)
+          record(child.name)
+        end
+      end
+
+      class Parent
+        class << self
+          include ParentHooks
+        end
+      end
+
+      class Configuration
+        class Marker < Parent; end
+      end
+    RUBY
+  end
+
+  test "reports without replacing a definition when a singleton mixin has a computed attachment" do
+    [ "Parent.itself", "ParentAlias" ].each do |attachment|
+      source = <<~RUBY
+        module ParentHooks
+          def inherited(child)
+            record(child.name)
+          end
+        end
+
+        class Parent; end
+        ParentAlias = Parent.itself
+
+        class << #{attachment}
+          prepend ParentHooks
+        end
+      RUBY
+
+      assert_uncorrectable_offense <<~RUBY, project_sources: { "lib/parent.rb" => source }
+        class Configuration
+          class Marker < Parent; end
+        end
+      RUBY
+    end
+  end
+
+  test "reports without switching to Class.new when the project redefines the core factory" do
+    sources = {
+      "lib/class_factories.rb" => <<~RUBY
+        original_factory = Class.method(:new)
+        Class.define_singleton_method(:new) do |*arguments, &body|
+          original_factory.call(*arguments, &body).tap { it.instance_variable_set(:@factory_generated, true) }
+        end
+      RUBY
+    }
+
+    assert_uncorrectable_offense <<~RUBY, project_sources: sources
+      class Configuration
+        class Marker; end
+      end
+    RUBY
+  end
+
+  test "preserves a declaration that bypasses a customized Class initializer" do
+    source = <<~RUBY
+      Class.class_eval do
+        def initialize(...)
+          puts "Initialized by the factory"
+          super
+        end
+      end
+
+      module Configuration
+        class Marker; end
+
+        OWNER = :configuration
+      end
+      puts Configuration::Marker.superclass.name
+    RUBY
+    investigation = cop_investigation(source)
+    output, error, status = Open3.capture3(RbConfig.ruby, "-e", investigation.corrected_source)
+
+    assert_equal :unsupported, investigation.offenses.first.status
+    assert status.success?, error
+    assert_equal "Object\n", output
+  end
+
+  test "reports without switching to Class.new when the project undefines the factory" do
+    sources = { "lib/class_factories.rb" => "class << Class; undef_method :new; end" }
+
+    assert_uncorrectable_offense <<~RUBY, project_sources: sources
+      class Configuration
+        class Marker; end
+      end
+    RUBY
+  end
+
+  test "reports without switching to Class.new when the project makes the factory private" do
+    sources = { "lib/class_factories.rb" => "class << Class; send(:private, :new); end" }
+
+    assert_uncorrectable_offense <<~RUBY, project_sources: sources
+      class Configuration
+        class Marker; end
+      end
+    RUBY
+  end
+
+  test "reports without switching to Class.new when a required file replaces the factory by an interpolated selector" do
+    sources = {
+      "lib/class_factories.rb" => <<~'RUBY'
+        class Parent; end
+
+        class << Class
+          suffix = :method
+          __send__(:"define_#{suffix}", :new) { |*| :custom_factory }
+        end
+      RUBY
+    }
+
+    assert_uncorrectable_offense <<~RUBY, file: "lib/configuration.rb", project_sources: sources
+      require_relative "class_factories"
+
+      class Configuration
+        class Marker < Parent; end
+      end
+    RUBY
+  end
+
+  test "reports without switching to Class.new when an interpolated selector changes its visibility" do
+    sources = {
+      "lib/class_factories.rb" => <<~'RUBY'
+        class Parent; end
+
+        class << Class
+          suffix = :ate
+          __send__(:"priv#{suffix}", :new)
+        end
+      RUBY
+    }
+
+    assert_uncorrectable_offense <<~RUBY, file: "lib/configuration.rb", project_sources: sources
+      require_relative "class_factories"
+
+      class Configuration
+        class Marker < Parent; end
+      end
+    RUBY
+  end
+
+  test "reports without switching to Class.new in a lexical scope with a refinement" do
+    assert_uncorrectable_offense <<~RUBY, project_sources: {}
+      class Parent; end
+
+      module CustomFactory
+        refine Class.singleton_class do
+          def new(...) = :factory
+        end
+      end
+
+      module Configuration
+        using CustomFactory
+        class Marker < Parent; end
       end
     RUBY
   end

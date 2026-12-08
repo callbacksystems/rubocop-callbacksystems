@@ -3,7 +3,7 @@
 class RuboCop::Callbacksystems::ProjectIndex::Location < Data.define \
   :uri, :start_line, :start_column, :end_line, :end_column
   class << self
-    def for_ast(range, uri:)
+    def for_ast(range, uri: RuboCop::Callbacksystems::ProjectIndex::SourceFile.new(range.source_buffer.name).uri)
       new \
         uri:,
         start_line: range.line.pred,
@@ -25,5 +25,11 @@ class RuboCop::Callbacksystems::ProjectIndex::Location < Data.define \
       def byte_column_of(range, line:, at:)
         range.source_buffer.source_line(line).slice(0, at).bytesize
       end
+  end
+
+  def covers?(other)
+    uri == other.uri &&
+      ([ start_line, start_column ] <=> [ other.start_line, other.start_column ]) <= 0 &&
+      ([ end_line, end_column ] <=> [ other.end_line, other.end_column ]) >= 0
   end
 end

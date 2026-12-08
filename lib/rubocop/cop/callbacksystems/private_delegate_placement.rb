@@ -217,10 +217,6 @@ class RuboCop::Cop::Callbacksystems::PrivateDelegatePlacement < RuboCop::Cop::Ca
           statement_owns_line?(node) && (!anchor || statement_owns_line?(anchor))
         end
 
-        def statement_owns_line?(statement)
-          StatementLine.new(statement).owned?
-        end
-
         def relocated_source
           @relocated_source ||= RelocatedSource.new(block, to: section_indentation)
         end
@@ -268,30 +264,10 @@ class RuboCop::Cop::Callbacksystems::PrivateDelegatePlacement < RuboCop::Cop::Ca
         end
     end
 
-    # Whether a statement range can be moved without consuming code that shares either edge line.
-    class StatementLine
-      def initialize(node)
-        @node = node
-      end
-
-      def owned?
-        code_before.strip.empty? && (code_after.strip.empty? || code_after.lstrip.start_with?("#"))
-      end
-
-      private
-        attr_reader :node
-
-        def code_before
-          node.source_range.source_line[0...node.source_range.column]
-        end
-
-        def code_after
-          node.source_range.end.source_line[node.source_range.end.column..]
-        end
-    end
-
     # Source shifted by one indentation delta, with relative whitespace and heredoc contents left intact.
     class RelocatedSource
+      include RuboCop::Callbacksystems::Helpers
+
       def initialize(statement, to:)
         @statement = statement
         @target_indentation = to
@@ -329,7 +305,7 @@ class RuboCop::Cop::Callbacksystems::PrivateDelegatePlacement < RuboCop::Cop::Ca
         end
 
         def heredocs
-          statement.node.each_node(:str, :dstr, :xstr).select { it.loc?(:heredoc_body) }
+          heredoc_nodes_in(statement.node)
         end
 
         def reindented(line)

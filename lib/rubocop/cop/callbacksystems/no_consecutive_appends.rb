@@ -70,7 +70,7 @@ class RuboCop::Cop::Callbacksystems::NoConsecutiveAppends < RuboCop::Cop::Callba
         end
 
         def appends
-          statement_list.children.map { Append.new(it) }
+          statement_list.children.map { Statement.new(it) }
         end
 
         def run_of(members)
@@ -79,7 +79,7 @@ class RuboCop::Cop::Callbacksystems::NoConsecutiveAppends < RuboCop::Cop::Callba
     end
 
     # One statement read as an append, or as the statement that ends a run.
-    class Append
+    class Statement
       include RuboCop::Callbacksystems::Helpers
       extend RuboCop::AST::NodePattern::Macros
 

@@ -1,6 +1,4 @@
 module RuboCop::Callbacksystems::Helpers::Builders
-  SELF_REBINDING_METHODS = %i[ instance_eval instance_exec class_eval class_exec module_eval module_exec ]
-
   def self_preserved_between?(node, boundary:)
     SelfPreservation.new(node, boundary:).preserved?
   end
@@ -85,7 +83,7 @@ module RuboCop::Callbacksystems::Helpers::Builders
 
         def self_rebinding_evaluator?
           block_call.receiver && !block_call.receiver.self_type? &&
-            SELF_REBINDING_METHODS.include?(block_call.method_name)
+            RuboCop::Callbacksystems::Methods::Macros::SELF_REBINDING.include?(block_call.method_name)
         end
 
         def rebound_parts

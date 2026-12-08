@@ -7,6 +7,9 @@ AllCops:
   ActiveSupportExtensionsEnabled: true
   UseProjectIndex: true
 
+Callbacksystems:
+  Severity: error
+
 Callbacksystems/ApplicationControllerMethodDefinition:
   Description: "Prohibits defining methods directly in ApplicationController."
   Enabled: true
@@ -19,7 +22,7 @@ Callbacksystems/AssertWithExpectedArgument:
   Safe: false
 
 Callbacksystems/BodyOrder:
-  Description: "Orders a class body: mixins, constants, class declarations, state declarations, associations, delegates, macros, methods, nested classes."
+  Description: "Orders mixins, declarations and macros before class method sections and standalone methods, with nested classes last."
   Enabled: true
   SafeAutoCorrect: false
 
@@ -45,6 +48,14 @@ Callbacksystems/ComplexConditional:
   Description: "Limits boolean operators in a conditional, so predicates get extracted."
   Enabled: true
   MaxOperators: 1
+
+Callbacksystems/ConcernMethodCount:
+  Description: "Limits the number of methods introduced by a concern."
+  Enabled: true
+  Safe: false
+  Count: 10
+  Include:
+    - "app/**/*"
 
 Callbacksystems/ControllerTestResponseAssertion:
   Description: "Requires every controller test that makes a request to assert the response."
@@ -79,7 +90,7 @@ Callbacksystems/DelegateRequiresPrivateOption:
   SafeAutoCorrect: false
 
 Callbacksystems/EagerLoadingScopeNaming:
-  Description: "Reserves `with_*` for eager loading scopes and requires specific association names."
+  Description: "Reserves `with_*` for scopes that only eager load and requires specific association names."
   Enabled: true
   Include:
     - "app/models/**/*"
@@ -101,6 +112,11 @@ Callbacksystems/EmptyLineBeforeMethod:
 
 Callbacksystems/EmptyLineBetweenSections:
   Description: "Requires a blank line between two adjacent statements of different sections of a class body."
+  Enabled: true
+  SafeAutoCorrect: true
+
+Callbacksystems/EmptyLinesAroundConditionalBody:
+  Description: "Removes blank lines at the start and end of conditional branches."
   Enabled: true
   SafeAutoCorrect: true
 
@@ -156,6 +172,10 @@ Callbacksystems/NoAnemicRecord:
   MinFields: 3
   MinReaders: 2
 
+Callbacksystems/NoArel:
+  Description: "Prohibits direct use of Arel, including Arel.sql and Active Record methods that expose Arel objects."
+  Enabled: true
+
 Callbacksystems/NoAssertSelect:
   Description: "Prohibits `assert_select` in tests."
   Enabled: true
@@ -166,6 +186,13 @@ Callbacksystems/NoBangMethodWithoutCounterpart:
   Description: "Prohibits a bang method without a non-bang counterpart."
   Enabled: true
   Safe: false
+
+Callbacksystems/NoBusinessLogicInJobs:
+  Description: "Keeps selection and state changes on models rather than jobs."
+  Enabled: true
+  Safe: false
+  Include:
+    - "app/jobs/**/*"
 
 Callbacksystems/NoCallMethod:
   Description: "Prohibits defining a method named `call`, except for Rack middleware endpoints."
@@ -189,6 +216,11 @@ Callbacksystems/NoCustomRouteActions:
   Include:
     - "config/routes.rb"
     - "config/routes/**/*"
+
+Callbacksystems/NoDataChangesInSchemaMigrations:
+  Description: "Keeps raw SQL and data writes out of schema migrations."
+  Enabled: true
+  Safe: false
 
 Callbacksystems/NoDirectEagerLoading:
   Description: "Keeps `preload`, `eager_load`, and `includes` inside `app/models` behind named scopes."
@@ -214,14 +246,30 @@ Callbacksystems/NoLocalVariableReturn:
   Enabled: true
   SafeAutoCorrect: true
 
+Callbacksystems/NoLowLevelPersistenceInControllers:
+  Description: "Keeps low-level Active Record writes behind model operations."
+  Enabled: true
+  Safe: false
+  Include:
+    - "app/controllers/**/*"
+
 Callbacksystems/NoManualAccumulation:
   Description: "Prefers declarative collection methods over filling an empty array or hash inside `each`."
   Enabled: true
   Safe: false
 
+Callbacksystems/NoMethodNamedAfterClass:
+  Description: "Flags public instance method definitions that repeat the class name."
+  Enabled: true
+
 Callbacksystems/NoMixedMemoization:
   Description: "Prohibits mixing memoization with other statements in the same method."
   Enabled: true
+
+Callbacksystems/NoModelErrorsOutsideValidation:
+  Description: "Keeps mutations of Active Model and Active Record errors in the validation lifecycle."
+  Enabled: true
+  Safe: false
 
 Callbacksystems/NoNestedModulesInClasses:
   Description: "Prohibits a module nested inside a class."
@@ -231,6 +279,13 @@ Callbacksystems/NoNilAtEndOfMethod:
   Description: "Prohibits a trailing `nil` at the end of a method."
   Enabled: true
 
+Callbacksystems/NoProcessActionOverride:
+  Description: "Keeps controller lifecycle behavior in Rails callbacks."
+  Enabled: true
+  Safe: false
+  Include:
+    - "app/controllers/**/*"
+
 Callbacksystems/NoRedundantValidationName:
   Description: "Requires a validation callback to name its condition without repeating `valid` or `validate`."
   Enabled: true
@@ -239,6 +294,13 @@ Callbacksystems/NoRedundantWrapperMethod:
   Description: "Flags a private method that only forwards to another call."
   Enabled: true
   Safe: false
+
+Callbacksystems/NoRepeatedQueriesInStreamCallbacks:
+  Description: "Flags queries that run on every message received by a stream."
+  Enabled: true
+  Safe: false
+  Include:
+    - "app/channels/**/*"
 
 Callbacksystems/NoSectionDividerComments:
   Description: "Prohibits ASCII-art section divider comments."
@@ -329,6 +391,13 @@ Callbacksystems/PreferClassOverBuilderBlock:
   Enabled: true
   SafeAutoCorrect: false
 
+Callbacksystems/PreferDeclarativeValidations:
+  Description: "Prefers Rails validation macros for standard attribute checks."
+  Enabled: true
+  Safe: false
+  Include:
+    - "app/models/**/*"
+
 Callbacksystems/PreferDefaultArgument:
   Description: "Prefers a default in the signature over a fallback assigned at the top of the method."
   Enabled: true
@@ -385,6 +454,11 @@ Callbacksystems/PreferModuleForStaticClass:
   Enabled: true
   Safe: false
 
+Callbacksystems/PreferNamespaceOverPrefix:
+  Description: "Uses a class or module declared in the same directory as a namespace instead of repeating its name as a prefix."
+  Enabled: true
+  Safe: false
+
 Callbacksystems/PreferOrdinalArrayAccess:
   Description: "Prefers an ordinal method such as `first` over a numeric array index."
   Enabled: true
@@ -395,6 +469,14 @@ Callbacksystems/PreferPositiveWrap:
   Description: "Prefers wrapping the happy path in `if` over a leading negative guard."
   Enabled: true
   SafeAutoCorrect: true
+
+Callbacksystems/PreferResourcefulRoutes:
+  Description: "Groups equivalent collection routes in a resource declaration."
+  Enabled: true
+  Safe: false
+  Include:
+    - "config/routes.rb"
+    - "config/routes/**/*"
 
 Callbacksystems/PreferSquish:
   Description: "Prefers `squish` over stripping and collapsing whitespace by hand."
@@ -471,6 +553,13 @@ Callbacksystems/RedundantConstantNamespace:
   Enabled: true
   Safe: false
   SafeAutoCorrect: false
+
+Callbacksystems/RedundantTableNameAssignment:
+  Description: "Flags an explicit table name that follows standard Rails inflections."
+  Enabled: true
+  Safe: false
+  Include:
+    - "app/models/**/*"
 
 Callbacksystems/ReflowComments:
   Description: "Refills a comment block wrapped short of the maximum line length."

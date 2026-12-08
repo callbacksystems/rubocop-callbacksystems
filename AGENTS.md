@@ -21,7 +21,7 @@ bin/rubocop    # the gem linted by its own cops
 bin/docs       # regenerate docs/cops.md
 ```
 
-After any change, `bin/test` and `bin/rubocop` must both be green. `bin/coverage` requires at least 99% line, branch and method coverage. A new cop needs tests that reach both sides of every condition it reads.
+After any change, `bin/test` and `bin/rubocop` must both be green. Line, branch and method coverage must each meet the minimum set in [CoverageReport](test/support/coverage_report.rb). A new cop needs tests that reach both sides of every condition it reads.
 
 ## Layout
 

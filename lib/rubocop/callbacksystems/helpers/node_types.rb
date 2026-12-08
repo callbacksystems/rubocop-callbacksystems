@@ -17,16 +17,16 @@ module RuboCop::Callbacksystems::Helpers::NodeTypes
     bare_send?(node) && DELEGATE_MACROS.include?(node.method_name)
   end
 
-  def mixin_macro?(node)
-    bare_send?(node) && MIXIN_MACROS.include?(node.method_name)
-  end
-
-  def association_macro?(node)
-    bare_send?(node) && ASSOCIATION_MACROS.include?(node.method_name)
+  def singleton_class_on_self?(node)
+    call_on_self?(node) && node.method?(:singleton_class) && node.arguments.empty?
   end
 
   def call_on_self?(node)
-    node&.call_type? && (node.receiver.nil? || node.receiver.self_type?)
+    node&.call_type? && self_receiver?(node.receiver)
+  end
+
+  def association_macro?(node)
+    bare_send?(node) && RuboCop::Callbacksystems::Rails::ActiveRecordMethods::ASSOCIATION_MACROS.include?(node.method_name)
   end
 
   def singleton_section?(node)
@@ -111,14 +111,9 @@ module RuboCop::Callbacksystems::Helpers::NodeTypes
       parameterize dasherize underscore camelize classify tableize demodulize truncate name
     ]
 
-    ATTRIBUTE_MACROS =
-      %i[ attr_reader attr_writer attr_accessor attribute class_attribute has_secure_password has_secure_token ]
+    ATTRIBUTE_MACROS = RuboCop::Callbacksystems::Methods::Macros::ACCESSORS + %i[ attribute class_attribute ] +
+      RuboCop::Callbacksystems::Rails::ActiveRecordMethods::SECURE_ATTRIBUTE_MACROS
     DELEGATE_MACROS = %i[ delegate delegate_missing_to ]
-    MIXIN_MACROS = %i[ include extend prepend ]
-    ASSOCIATION_MACROS = %i[
-      belongs_to has_many has_one has_and_belongs_to_many delegated_type
-      has_one_attached has_many_attached has_rich_text accepts_nested_attributes_for
-    ]
 
     def array_construction?(node)
       node&.send_type? && core_constant?(node.receiver) && node.receiver.short_name == :Array &&

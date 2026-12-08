@@ -23,6 +23,41 @@ class RuboCop::Callbacksystems::ClassStructure::NodeVisibilityTest < ActiveSuppo
     RUBY
   end
 
+  test "public? lets an explicit public modifier override a hook's implicit privacy" do
+    assert visibility_of(<<~RUBY, :initialize).public?
+      class Example
+        def initialize; end
+        self.public :initialize
+      end
+    RUBY
+  end
+
+  test "public? keeps a hook defined as a singleton method public by default" do
+    assert visibility_of(<<~RUBY, :initialize).public?
+      class Example
+        class << self
+          def initialize; end
+        end
+      end
+    RUBY
+  end
+
+  test "effective_level uses only named visibility assignments before a capture" do
+    ast = processed_source(<<~RUBY).ast
+      class Order
+        def render = :ready
+        protected :render
+        alias show render
+        private :render
+      end
+    RUBY
+    definition, _, capture, = ast.body.children
+
+    assert_equal :protected, RuboCop::Callbacksystems::ClassStructure::NodeVisibility.new(definition, before: capture)
+      .effective_level
+    assert_equal :private, RuboCop::Callbacksystems::ClassStructure::NodeVisibility.new(definition).effective_level
+  end
+
   test "level returns the modifier the node sits under" do
     assert_equal :protected, visibility_of(<<~RUBY, :baz).level
       class Bar
@@ -73,6 +108,22 @@ class RuboCop::Callbacksystems::ClassStructure::NodeVisibilityTest < ActiveSuppo
     assert_equal :protected, visibility_of(<<~RUBY, :baz).level
       class Bar
         protected def baz; end
+      end
+    RUBY
+  end
+
+  test "level gives a later named modifier precedence over the wrapping modifier" do
+    assert_equal :public, visibility_of(<<~RUBY, :foo).level
+      class Bar
+        private def foo; end
+        public :foo
+      end
+    RUBY
+
+    assert_equal :private, visibility_of(<<~RUBY, :foo).level
+      class Bar
+        public def foo; end
+        private :foo
       end
     RUBY
   end
@@ -386,6 +437,22 @@ class RuboCop::Callbacksystems::ClassStructure::NodeVisibilityTest < ActiveSuppo
           def baz; end
       end
     RUBY
+  end
+
+  test "private? recognizes implicitly private Ruby hooks without changing the section level" do
+    constructor = visibility_of("class Example; def initialize; end; end", :initialize)
+
+    assert constructor.private?
+    assert_equal :public, constructor.level
+    assert visibility_of(<<~RUBY, :respond_to_missing?).private?
+      class Example
+        def respond_to_missing?(name); end
+      end
+    RUBY
+  end
+
+  test "private? recognizes an implicitly private hook defined at top level" do
+    assert visibility_of("def initialize; end", :initialize).private?
   end
 
   test "protected? returns true for a node after the protected modifier" do

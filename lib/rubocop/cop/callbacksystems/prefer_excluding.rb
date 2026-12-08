@@ -151,7 +151,7 @@ class RuboCop::Cop::Callbacksystems::PreferExcluding < RuboCop::Cop::Callbacksys
 
         def model_name_of(candidate)
           candidate = candidate.receiver while candidate&.call_type?
-          constant_name_of(candidate)&.delete_prefix("::")
+          unrooted_constant_name_of(candidate)
         end
 
         def record_model

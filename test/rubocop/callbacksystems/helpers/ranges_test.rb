@@ -72,6 +72,23 @@ class RuboCop::Callbacksystems::Helpers::RangesTest < HelpersTestCase
     assert_equal "\n  bar = 1\n  baz = 2\n", Helpers.statement_removal_range_of(span).source
   end
 
+  test "statement_owns_line? allows indentation and a trailing comment on a standalone statement" do
+    assert Helpers.statement_owns_line?(processed_source("  value # current value").ast)
+    assert_not Helpers.statement_owns_line?(processed_source("first; second").ast.children.first)
+    assert_not Helpers.statement_owns_line?(processed_source("first; second").ast.children.last)
+  end
+
+  test "uninterrupted_statements? distinguishes whitespace from an independent comment" do
+    plain = processed_source("first\n\nsecond")
+    separated = processed_source("first\n\n# Independent note\n\nsecond")
+    blocks = ->(source) do
+      source.ast.children.map { RuboCop::Callbacksystems::Source::StatementWithComments.new(it, source) }
+    end
+
+    assert Helpers.uninterrupted_statements?(blocks.call(plain))
+    assert_not Helpers.uninterrupted_statements?(blocks.call(separated))
+  end
+
   test "statement_removal_ranges_of joins statements separated by blank lines into one range" do
     source = "class Report\n  A = 1\n\n  B = 2\n\n  def total\n  end\nend\n"
     ranges = constant_ranges_in(source)
@@ -170,6 +187,16 @@ class RuboCop::Callbacksystems::Helpers::RangesTest < HelpersTestCase
     processed = processed_source(%(execute("SELECT 1")\n))
 
     assert_not Helpers.carries_heredoc?(processed.ast)
+  end
+
+  test "heredoc_nodes_in returns only strings whose bodies follow their introducers" do
+    source = processed_source <<~RUBY
+      render("inline", <<~TEXT)
+        Body.
+      TEXT
+    RUBY
+
+    assert_equal [ "<<~TEXT" ], Helpers.heredoc_nodes_in(source.ast).map(&:source)
   end
 
   test "range_through_heredocs reaches past the body a heredoc keeps on later lines" do

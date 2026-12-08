@@ -79,6 +79,20 @@ class RuboCop::Callbacksystems::ClassStructure::VisibilityTest < ActiveSupport::
     assert_equal :private, visibility_of(body).assignment_after(method, singleton: true).level
   end
 
+  test "assignment_for reads visibility assigned without a definition in the current body" do
+    body = body_of(<<~RUBY)
+      class User < Account
+        protected :token
+        public_class_method :find
+      end
+    RUBY
+    visibility = visibility_of(body)
+
+    assert_equal :protected, visibility.assignment_for(:token, singleton: false).level
+    assert_equal :public, visibility.assignment_for(:find, singleton: true).level
+    assert_nil visibility.assignment_for(:token, singleton: true)
+  end
+
   private
     def body_of(source)
       processed_source(source).ast.body

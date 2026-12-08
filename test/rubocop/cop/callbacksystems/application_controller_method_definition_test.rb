@@ -106,4 +106,13 @@ class RuboCop::Cop::Callbacksystems::ApplicationControllerMethodDefinitionTest <
       end
     RUBY
   end
+
+  test "allows methods on a non Rails class named ApplicationController" do
+    assert_no_offense <<~RUBY, file: "app/controllers/application_controller.rb"
+      class ApplicationController < Workflow
+        def start
+        end
+      end
+    RUBY
+  end
 end

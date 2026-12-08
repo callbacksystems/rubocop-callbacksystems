@@ -30,7 +30,7 @@ module RuboCop::Callbacksystems::Helpers::Visibility
   end
 
   def visibility_applied_to(node, definition)
-    if bare_send?(node) && node.arguments.include?(definition)
+    if call_on_self?(node) && node.arguments.include?(definition)
       wrapped_visibility(node.method_name, definition)
     end
   end
@@ -85,7 +85,7 @@ module RuboCop::Callbacksystems::Helpers::Visibility
   end
 
   def visibility_modifier_of(node)
-    if bare_send?(node) && node.arguments.empty?
+    if call_on_self?(node) && node.arguments.empty?
       node.method_name if LEVELS.include?(node.method_name)
     end
   end

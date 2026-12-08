@@ -102,31 +102,15 @@ class RuboCop::Callbacksystems::Methods::MacroReferences
 
     class Statement
       include RuboCop::Callbacksystems::Helpers
-
-      CALLBACK_OPTIONS = %i[ if unless ]
+      include RuboCop::Callbacksystems::Rails::Callbacks
 
       # Unknown class macros can take symbols as data (`validates :name`), so only these known callbacks let a
       # positional symbol make a method look referenced.
       METHOD_REFERENCE_MACROS = %i[
-        after_action after_commit after_create after_create_commit after_destroy after_destroy_commit
-        after_deliver after_discard after_enqueue after_find after_initialize after_perform after_rollback
-        after_save after_save_commit after_touch after_update after_update_commit after_validation before_action
-        before_commit before_create before_deliver before_destroy before_enqueue before_perform before_save
-        before_update before_validation around_action around_create around_deliver around_destroy around_enqueue
-        around_perform around_save around_update append_after_action append_around_action append_before_action
-        helper_method prepend_after_action prepend_around_action prepend_before_action rescue_from setup
-        skip_after_action skip_around_action skip_before_action teardown validate
-      ]
-      CALLBACK_CONFIGURATION_MACROS = %i[ set_callback skip_callback ]
-
-      # `delegate` defines its leading names as the accessors do, and its `to:` target still counts through the options.
-      DEFINING_MACROS = %i[
-        attr_reader attr_writer attr_accessor
-        mattr_reader mattr_writer mattr_accessor
-        cattr_reader cattr_writer cattr_accessor
-        thread_mattr_accessor thread_cattr_accessor
-        class_attribute store_accessor attribute delegate
-      ]
+        after_deliver after_discard after_enqueue after_perform before_deliver before_enqueue before_perform
+        around_deliver around_enqueue around_perform helper_method rescue_from setup teardown validate
+      ] | RuboCop::Callbacksystems::Rails::ActiveRecordMethods::CALLBACK_MACROS |
+        RuboCop::Callbacksystems::Rails::ActionController::CALLBACK_MACROS
 
       def initialize(node)
         @node = node
@@ -149,19 +133,23 @@ class RuboCop::Callbacksystems::Methods::MacroReferences
         end
 
         def symbol_arguments
-          if CALLBACK_CONFIGURATION_MACROS.include?(node.method_name)
+          if REGISTRATION_METHODS.include?(invocation.operation)
             configured_callback_arguments
-          elsif METHOD_REFERENCE_MACROS.include?(node.method_name) && DEFINING_MACROS.exclude?(node.method_name)
-            node.arguments.select(&:sym_type?).map(&:value)
+          elsif METHOD_REFERENCE_MACROS.include?(invocation.operation)
+            invocation.arguments.select(&:sym_type?).map(&:value)
           else
             []
           end
         end
 
+        def invocation
+          @invocation ||= callback_invocation_of(node)
+        end
+
         # The event and timing in `set_callback :save, :before, :normalize` are data; only the remaining filters name
         # methods.
         def configured_callback_arguments
-          node.arguments.drop(2).select(&:sym_type?).map(&:value)
+          callback_arguments_of(invocation, through: node).select(&:sym_type?).map(&:value)
         end
 
         def lambda_argument_calls
@@ -171,6 +159,7 @@ class RuboCop::Callbacksystems::Methods::MacroReferences
         # One callback option read as the method names its key and value can reference.
         class OptionReference
           include RuboCop::Callbacksystems::Helpers
+          include RuboCop::Callbacksystems::Rails::Callbacks
 
           def initialize(macro, pair)
             @macro = macro
@@ -182,7 +171,7 @@ class RuboCop::Callbacksystems::Methods::MacroReferences
             if key.sym_type?
               case key.value
               when :to then delegate_target
-              when *CALLBACK_OPTIONS then callback_condition
+              when *CONDITION_OPTIONS then callback_condition
               when :with then rescue_handler
               else []
               end

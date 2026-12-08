@@ -20,4 +20,13 @@ class RuboCop::Callbacksystems::ProjectIndex::LocationTest < ActiveSupport::Test
 
     assert_equal location.to_h, converted.to_h
   end
+
+  test "covers? requires both endpoints to be inside the same source file" do
+    outer = RuboCop::Callbacksystems::ProjectIndex::Location.new("file:///example.rb", 1, 2, 2, 4)
+
+    assert outer.covers?(outer.with(start_column: 3, end_column: 3))
+    assert_not outer.covers?(outer.with(start_column: 1))
+    assert_not outer.covers?(outer.with(end_column: 5))
+    assert_not outer.covers?(outer.with(uri: "file:///other.rb"))
+  end
 end

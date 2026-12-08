@@ -90,6 +90,17 @@ class RuboCop::Callbacksystems::Autocorrection::BatchTest < ActiveSupport::TestC
     assert_equal "first = 3 # keep\nsecond = 4\n", corrected(processed, [ rescued, unchanged ], batch)
   end
 
+  test "correction_for holds back the whole batch if a tooling directive cannot move" do
+    source = "first = 1 # rubocop:disable Layout/LineLength\nsecond = 2\n"
+    processed = processed_source(source)
+    first, second = processed.ast.children
+    range = first.source_range.join(processed.comments.first.source_range)
+    entries = [ Entry.new(replacing(range, with: "first = 3")), Entry.new(replacing(second, with: "second = 4")) ]
+    batch = RuboCop::Callbacksystems::Autocorrection::Batch.new(entries, processed)
+
+    assert_equal source, corrected(processed, entries, batch)
+  end
+
   test "correction_for rescues a large batch with two aggregate rehearsals" do
     processed = processed_source((1..40).map { "value_#{it} = #{it} # keep #{it}\n" }.join)
     assignments = processed.ast.each_node(:lvasgn).to_a

@@ -42,7 +42,7 @@ class RuboCop::Cop::Callbacksystems::PrivateNestedClassMethodVisibility < RuboCo
   end
 
   def on_class(node)
-    if project_index_reliable?
+    if project_index_complete?
       private_nested_classes_in(node).select { confined_without_descendants?(it) }.each do |nested_class|
         report_each UnusedPublicMethods.new(nested_class, references: file_references.for(nested_class))
       end
@@ -221,9 +221,6 @@ class RuboCop::Cop::Callbacksystems::PrivateNestedClassMethodVisibility < RuboCo
       MESSAGE = "Method `%<method>s` in visually private nested class `%<class>s` is never called from outside. " \
         "Make it private."
 
-      # Ruby calls these structurally (a double splat calls `to_hash`, `case` calls `===`), so no source names them.
-      PROTOCOL_METHODS = RuboCop::Callbacksystems::Methods::ImplicitInvocations::METHOD_NAMES
-
       def initialize(nested_class, references:)
         @nested_class = nested_class
         @references = references
@@ -250,7 +247,8 @@ class RuboCop::Cop::Callbacksystems::PrivateNestedClassMethodVisibility < RuboCo
 
         # An instance travels beyond one file's reading, so any mention of the name outside the class counts as a use.
         def mentioned_outside?(method_name)
-          PROTOCOL_METHODS.include?(method_name) || macro_referenced_methods.include?(method_name) ||
+          RuboCop::Callbacksystems::Methods::ImplicitInvocations::METHOD_NAMES.include?(method_name) ||
+            macro_referenced_methods.include?(method_name) ||
             references.mentions_outside?(method_name) || references.public_visibility_required?(method_name)
         end
 

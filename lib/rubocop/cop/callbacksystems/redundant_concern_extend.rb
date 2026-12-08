@@ -54,9 +54,10 @@ class RuboCop::Cop::Callbacksystems::RedundantConcernExtend < RuboCop::Cop::Call
 
       MESSAGE = "Unnecessary `extend ActiveSupport::Concern`. " \
         "Remove it or use concern hooks or dependencies."
-      CONCERN_CONSTANTS = %w[ ActiveSupport::Concern Concern ]
-      CONCERN_METHODS = %i[ included class_methods prepended ]
-      DEPENDENCY_METHODS = %i[ include prepend ]
+      CONCERN_CONSTANTS = [
+        RuboCop::Callbacksystems::Rails::Concern::NAME,
+        RuboCop::Callbacksystems::Rails::Concern::NAME.demodulize
+      ]
 
       def initialize(node, source_comments:)
         @node = node
@@ -88,7 +89,7 @@ class RuboCop::Cop::Callbacksystems::RedundantConcernExtend < RuboCop::Cop::Call
         end
 
         def concern_constant?(argument)
-          CONCERN_CONSTANTS.include?(constant_name_of(argument)&.delete_prefix("::"))
+          CONCERN_CONSTANTS.include?(unrooted_constant_name_of(argument))
         end
 
         def uses_concern_features?
@@ -97,21 +98,19 @@ class RuboCop::Cop::Callbacksystems::RedundantConcernExtend < RuboCop::Cop::Call
 
         def concern_hooks
           nodes_in(node.body, :any_block).select do |block|
-            bare_send?(block.send_node) && CONCERN_METHODS.include?(block.method_name)
+            bare_send?(block.send_node) && RuboCop::Callbacksystems::Rails::Concern::DEFINITION_BLOCKS.include?(block.method_name)
           end
         end
 
         def concern_dependencies
           nodes_in(node.body, :send).select do |call|
-            bare_send?(call) && DEPENDENCY_METHODS.include?(call.method_name) &&
+            bare_send?(call) && RuboCop::Callbacksystems::Methods::Macros::INSTANCE_MIXINS.include?(call.method_name) &&
               call.each_ancestor(:def, :defs, :class, :module).first.equal?(node)
           end
         end
 
         def class_methods_module?
-          statements_in(node.body).any? do |statement|
-            statement.module_type? && constant_name_of(statement.identifier) == "ClassMethods"
-          end
+          statements_in(node.body).any? { concern_class_methods_module?(it) }
         end
 
         def correction_uncommented?

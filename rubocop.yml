@@ -8,7 +8,6 @@ plugins:
 
 AllCops:
   NewCops: enable
-  TargetRubyVersion: 4.0
   ActiveSupportExtensionsEnabled: true
   SuggestExtensions: false
   Exclude:
@@ -23,7 +22,9 @@ AllCops:
     - "config/environment.rb"
     - "config/puma.rb"
     - "config.ru"
-    - "db/**/*"
+    - "db/*schema.rb"
+    - "db/seeds.rb"
+    - "db/seeds/**/*"
     - "gems/**/*"
     - "node_modules/**/*"
     - "Rakefile"
@@ -80,7 +81,7 @@ Layout/FirstHashElementLineBreak:
   Enabled: true
 
 Layout/HashAlignment:
-  Enabled: false
+  Enabled: true
 
 Layout/IndentationConsistency:
   EnforcedStyle: indented_internal_methods
@@ -262,15 +263,13 @@ Performance/TimesMap:
 
 # Rails
 
+# MethodInvocationOrder orders actions on Rails controller classes. Rails/ActionOrder uses the file path alone.
 Rails/ActionOrder:
-  ExpectedOrder:
-    - index
-    - show
-    - new
-    - create
-    - edit
-    - update
-    - destroy
+  Enabled: false
+
+# Callbacksystems/NoArel prohibits the Arel expressions this cop rewrites.
+Rails/ArelStar:
+  Enabled: false
 
 Rails/AttributeDefaultBlockValue:
   Enabled: false

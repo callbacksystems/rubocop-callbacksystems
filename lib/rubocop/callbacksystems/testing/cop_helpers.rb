@@ -24,8 +24,7 @@ module RuboCop::Callbacksystems::Testing::CopHelpers
     end
 
     def immediate_calls_in(statement)
-      immediate_calls_by_statement[statement] ||= RuboCop::Callbacksystems::Execution::Immediate.new(statement)
-        .nodes_of_type(:send, :csend)
+      immediate_calls_by_statement[statement] ||= RuboCop::Callbacksystems::Execution::Immediate.new(statement).sends
     end
 
     def immediate_calls_by_statement

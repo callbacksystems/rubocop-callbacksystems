@@ -69,6 +69,13 @@ class PluginTest < ActiveSupport::TestCase
     assert_equal File.expand_path("../../../config/default.yml", __dir__), rules.value
   end
 
+  test "rules give the plugin a Ruby 4 fallback while leaving other configurations to RuboCop" do
+    @plugin.rules(LintRoller::Context.new(engine: :rubocop))
+
+    assert_in_delta 4.0, RuboCop::TargetRuby::Default.new(RuboCop::Config.new("Callbacksystems" => {})).version
+    assert_equal RuboCop::TargetRuby::DEFAULT_VERSION, RuboCop::TargetRuby::Default.new(RuboCop::Config.new({})).version
+  end
+
   private
     def cop_names
       configuration.keys

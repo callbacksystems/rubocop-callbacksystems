@@ -1,16 +1,22 @@
 class RuboCop::Callbacksystems::ClassStructure::NodeVisibility
   include RuboCop::Callbacksystems::Helpers
 
-  def initialize(node)
+  def initialize(node, before: nil)
     @node = node
+    @before = before
   end
 
   def public?
-    level == :public
+    effective_level == :public
   end
 
+  def effective_level
+    explicit_level || (implicitly_private? ? :private : section_level)
+  end
+
+  # The visibility of the written section, also used to order definitions in a class body.
   def level
-    level_of_wrapping_modifier || explicitly_assigned_level || default_level
+    explicit_level || section_level
   end
 
   def enclosing_body
@@ -26,28 +32,30 @@ class RuboCop::Callbacksystems::ClassStructure::NodeVisibility
   end
 
   def private?
-    level == :private
+    effective_level == :private
   end
 
   def protected?
-    level == :protected
+    effective_level == :protected
   end
 
   def private_non_predicate?
-    level != :public && !node.predicate_method?
+    effective_level != :public && !node.predicate_method?
   end
 
   private
-    attr_reader :node
+    IMPLICITLY_PRIVATE_NAMES = %i[ initialize initialize_clone initialize_copy initialize_dup respond_to_missing? ]
 
-    def level_of_wrapping_modifier
-      visibility_applied_to(node.parent, node)
+    attr_reader :node, :before
+
+    def explicit_level
+      explicitly_assigned_level || level_of_wrapping_modifier
     end
 
     def explicitly_assigned_level
       assignment_bodies.filter_map do |body|
         RuboCop::Callbacksystems::ClassStructure::Visibility.for(body).assignment_after \
-          node, singleton: node.defs_type? || body.equal?(singleton_owner_body)
+          node, singleton: node.defs_type? || body.equal?(singleton_owner_body), before:
       end.max_by(&:position)&.level
     end
 
@@ -72,7 +80,15 @@ class RuboCop::Callbacksystems::ClassStructure::NodeVisibility
       candidate.type?(:class, :module, :sclass) || any_block_type?(candidate)
     end
 
-    def default_level
+    def level_of_wrapping_modifier
+      visibility_applied_to(node.parent, node)
+    end
+
+    def implicitly_private?
+      node.def_type? && IMPLICITLY_PRIVATE_NAMES.include?(node.method_name) && !enclosing_definition&.sclass_type?
+    end
+
+    def section_level
       if !node.defs_type? && enclosing_body
         level_in(enclosing_body)
       else
