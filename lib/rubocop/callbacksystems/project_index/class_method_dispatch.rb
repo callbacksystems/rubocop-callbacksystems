@@ -11,8 +11,8 @@ class RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch
     @initializers = {}
   end
 
-  def uncertain?(name, receiver:, public_call: true, except: [])
-    uncertain_dispatch?(Query.new(name:, receiver:, public_call:, except:))
+  def uncertain?(name, receiver:, public_call: true, except: [], include_deferred_unbound: true)
+    uncertain_dispatch?(Query.new(name:, receiver:, public_call:, except:, include_deferred_unbound:))
   end
 
   def constructor_customized?(receiver:, except: [])
@@ -21,8 +21,8 @@ class RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch
       initializers.fetch(query) { initializers[query] = initializer_customized?(query) }
   end
 
-  def customized?(name, receiver:, public_call: true, except: [])
-    query = Query.new(name:, receiver:, public_call:, except:)
+  def customized?(name, receiver:, public_call: true, except: [], include_deferred_unbound: true)
+    query = Query.new(name:, receiver:, public_call:, except:, include_deferred_unbound:)
     customizations.fetch(query) { customizations[query] = application_dispatch?(query) }
   end
 
@@ -33,7 +33,8 @@ class RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch
 
     def uncertain_dispatch?(query)
       lookup_of(query.receiver).then do |lookup|
-        !reflection.singleton_ancestry_known?(lookup.owners, except: query.except) ||
+        !reflection.singleton_ancestry_known?(lookup.owners, except: query.except,
+          include_deferred_unbound: query.include_deferred_unbound) ||
           query.possibly_changed_by?(mutations, owners: lookup.owners)
       end
     end
@@ -84,7 +85,11 @@ class RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch
       last ? ancestors.take(last.succ) : ancestors
     end
 
-    class Query < Data.define(:name, :receiver, :public_call, :except)
+    class Query < Data.define(:name, :receiver, :public_call, :except, :include_deferred_unbound)
+      def initialize(name:, receiver:, public_call:, except:, include_deferred_unbound: true)
+        super
+      end
+
       def defined_in_application?(namespace)
         namespace.member("#{name}()")&.definitions&.any? do |definition|
           location = definition.location
@@ -94,7 +99,7 @@ class RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch
       end
 
       def possibly_changed_by?(analysis, owners:)
-        analysis.possibly_changes?(name, owners:, visibility: public_call)
+        analysis.possibly_changes?(name, owners:, visibility: public_call, include_deferred_unbound:)
       end
     end
 end

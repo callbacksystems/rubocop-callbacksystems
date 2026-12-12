@@ -218,8 +218,11 @@ Lint/UselessRuby2Keywords:
 
 # Metrics
 
+# AbcSize and MethodLength omit migrations because a table definition can require many lines and calls.
 Metrics/AbcSize:
   Max: 25
+  Exclude:
+    - "**/db/migrate/**/*.rb"
 
 Metrics/BlockLength:
   Enabled: false
@@ -231,6 +234,8 @@ Metrics/ClassLength:
 
 Metrics/MethodLength:
   Max: 20
+  Exclude:
+    - "**/db/migrate/**/*.rb"
 
 
 # Naming
@@ -272,6 +277,9 @@ Rails/ArelStar:
   Enabled: false
 
 Rails/AttributeDefaultBlockValue:
+  Enabled: false
+
+Rails/CreateTableWithTimestamps:
   Enabled: false
 
 Rails/DynamicFindBy:

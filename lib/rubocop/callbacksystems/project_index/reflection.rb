@@ -60,8 +60,10 @@ class RuboCop::Callbacksystems::ProjectIndex::Reflection
     end
   end
 
-  def singleton_ancestry_known?(owners, except: [])
-    effects.none? { it.singleton_ancestry_of?(owners) && !it.located_in?(except) }
+  def singleton_ancestry_known?(owners, except: [], include_deferred_unbound: true)
+    effects.none? do |effect|
+      effect.singleton_ancestry_of?(owners, include_deferred_unbound:) && !effect.located_in?(except)
+    end
   end
 
   def instance_ancestry_known?(ancestors)
@@ -417,8 +419,10 @@ class RuboCop::Callbacksystems::ProjectIndex::Reflection
         kind == :ancestry && ancestors.any? { target.name.nil? || target.name == it.name }
       end
 
-      def singleton_ancestry_of?(owners)
-        kind == :singleton_ancestry && (target.name.nil? || owners.include?(target.name))
+      def singleton_ancestry_of?(owners, include_deferred_unbound:)
+        if kind == :singleton_ancestry
+          target.name.nil? ? include_deferred_unbound || !deferred : owners.include?(target.name)
+        end
       end
 
       def located_in?(ranges)

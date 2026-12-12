@@ -27,6 +27,19 @@ class RuboCop::Callbacksystems::ClassStructure::DivergenceTest < ActiveSupport::
     assert_equal :b, divergence(%i[ a c b ], from: %i[ a b c ]).expected
   end
 
+  test "move_later finds the preceding name when one name is written too early" do
+    change = divergence(%i[ a d b c e ], from: %i[ a b c d e ]).move_later
+
+    assert_equal :d, change.name
+    assert_equal :c, change.after
+  end
+
+  test "move_later leaves adjacent swaps and more complicated changes to the first divergence" do
+    assert_nil divergence(%i[ a c b ], from: %i[ a b c ]).move_later
+    assert_nil divergence(%i[ d c b a ], from: %i[ a b c d ]).move_later
+    assert_nil divergence(%i[ a b c ], from: %i[ a b c ]).move_later
+  end
+
   test "actual is the name found at the divergence" do
     assert_equal :c, divergence(%i[ a c b ], from: %i[ a b c ]).actual
   end

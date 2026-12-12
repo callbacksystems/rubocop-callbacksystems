@@ -15,8 +15,8 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
     @models = {}.compare_by_identity
   end
 
-  def active_record_class_method_of(constant, name:, at:)
-    declarations.singleton_method_definition_of(active_record_class_of(constant), name:, at:)
+  def active_record_class_method_of(constant, name:, at:, include_deferred_unbound: true)
+    declarations.singleton_method_definition_of(active_record_class_of(constant), name:, at:, include_deferred_unbound:)
   end
 
   def model_for(reference)
@@ -59,8 +59,8 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
       RELATION_RECEIVERS.include?(reference_to(node).origin&.kind)
   end
 
-  def active_record_receiver?(node)
-    ACTIVE_RECORD_RECEIVERS.include?(reference_to(node).origin&.kind)
+  def active_record_receiver?(node, &local_definition)
+    ACTIVE_RECORD_RECEIVERS.include?(reference_to(node, &local_definition).origin&.kind)
   end
 
   def connection_receiver?(node, &implicit_source)
@@ -112,8 +112,8 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
       batch_yield_kind_of(invocation.operation, receiver_kind: reference_to(invocation.receiver).origin&.kind)
     end
 
-    def reference_to(node)
-      Reference.new(node, records: self)
+    def reference_to(node, &local_definition)
+      Reference.new(node, records: self, local_definition:)
     end
 
     def query?(call)
@@ -270,9 +270,11 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
       include RuboCop::Callbacksystems::Helpers
       include RuboCop::Callbacksystems::Rails::ActiveRecordMethods
 
-      def initialize(node, records:)
+      def initialize(node, records:, frame: nil, local_definition: nil)
         @node = node
         @records = records
+        @frame = frame
+        @local_definition = local_definition
       end
 
       def assigns_collection?(selector)
@@ -289,11 +291,12 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
         when :send, :csend then call_origin
         when :lvar then local_origin
         when :ivar then origin_of(InstanceValue.new(node).expression)
+        else expression_origin
         end
       end
 
       private
-        attr_reader :node, :records
+        attr_reader :node, :records, :frame, :local_definition
 
         def record_origin
           Origin.new(model: node, kind: :class) if records.active_record_class_of(node)
@@ -301,20 +304,53 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
 
         def call_origin
           invocation = RuboCop::Callbacksystems::Methods::ReflectiveCall.new(node)
-          if (receiver = origin_of(invocation.receiver))
-            Call.new(invocation, receiver, records:).origin || association_origin(receiver, invocation:)
+          if (receiver = receiver_origin(invocation))
+            call = Call.new(invocation, receiver, records:, at: node)
+            call.origin(include_deferred_unbound: local_definition.nil?) do |definition, model|
+              returned_origin(definition, receiver: model)
+            end
+          elsif local_helper?(invocation)
+            returned_origin(local_definition&.call(node, invocation.operation), receiver: nil)
           end
+        end
+
+        def receiver_origin(invocation)
+          invocation.on_self? ? lexical_receiver : origin_of(invocation.receiver)
+        end
+
+        def lexical_receiver
+          frame.receiver if frame && self_preserved_between?(node, boundary: frame.definition)
         end
 
         def origin_of(expression)
-          self.class.new(expression, records:).origin
+          self.class.new(expression, records:, frame:, local_definition:).origin
         end
 
-        def association_origin(receiver, invocation:)
-          if receiver.kind == :record && invocation.arguments.empty?
-            association = records.model_for(receiver.model).associations.find { it.name == invocation.operation }
-            Origin.new(model: nil, kind: association.kind) if association
+        def returned_origin(definition, receiver:)
+          if readable_definition?(definition) && !frame&.includes?(definition)
+            context = Frame.new(definition, receiver, frame)
+            self.class.new(definition.body, records:, frame: context, local_definition:).origin
           end
+        end
+
+        def readable_definition?(definition)
+          parameterless_method?(definition) && implicit_return?(definition.body)
+        end
+
+        def parameterless_method?(definition)
+          definition&.body && definition.arguments.children.empty?
+        end
+
+        def implicit_return?(body)
+          !RuboCop::Callbacksystems::Execution::Returns.possible?(body)
+        end
+
+        def local_helper?(invocation)
+          invocation.on_self? && !frame&.receiver && empty_arguments?(invocation)
+        end
+
+        def empty_arguments?(invocation)
+          invocation.arguments.empty? && !invocation.with_block?
         end
 
         def local_origin
@@ -342,6 +378,20 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
           end
         end
 
+        def expression_origin
+          case node&.type
+          when :self then lexical_receiver
+          when :begin, :kwbegin then origin_of(node.children.last)
+          when :if then branch_origin
+          end
+        end
+
+        def branch_origin
+          branches = RuboCop::Callbacksystems::Execution::ConditionalBranches.of(node).to_a
+          origins = branches.map { origin_of(it) }.uniq
+          origins.first if origins.size == 1
+        end
+
         def new_record?(expression)
           if expression.lvar_type?
             value = RuboCop::Callbacksystems::Execution::LocalValue.new(expression).unmodified_expression(through: node)
@@ -351,6 +401,12 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
           elsif expression.call_type?
             invocation = RuboCop::Callbacksystems::Methods::ReflectiveCall.new(expression)
             RECORD_CONSTRUCTORS.include?(invocation.operation) && !invocation.with_block?
+          end
+        end
+
+        class Frame < Data.define(:definition, :receiver, :parent)
+          def includes?(candidate)
+            definition.equal?(candidate) || parent&.includes?(candidate)
           end
         end
     end
@@ -404,28 +460,23 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
 
       ARRAY_QUERY_METHODS = %i[ ids pluck to_a to_ary find_by_sql ]
 
-      def initialize(invocation, receiver, records:)
+      def initialize(invocation, receiver, records:, at:)
         @invocation = invocation
         @receiver = receiver
         @records = records
+        @at = at
       end
 
-      def origin
-        if relation_receiver?
-          query_origin
-        elsif receiver.kind == :where_chain && invocation.method?(:associated, :missing, :not)
-          derived(:relation)
-        elsif receiver.kind == :record && invocation.method?(:reload)
-          receiver
+      def origin(include_deferred_unbound:, &follow_definition)
+        case receiver.kind
+        when *RELATION_RECEIVERS then query_origin || model_scope_origin(include_deferred_unbound:, &follow_definition)
+        when :where_chain then derived(:relation) if invocation.method?(:associated, :missing, :not)
+        when :record then invocation.method?(:reload) ? receiver : association_origin
         end
       end
 
       private
-        attr_reader :invocation, :receiver, :records
-
-        def relation_receiver?
-          RELATION_RECEIVERS.include?(receiver.kind)
-        end
+        attr_reader :invocation, :receiver, :records, :at
 
         def query_origin
           if where_chain?
@@ -511,6 +562,34 @@ class RuboCop::Callbacksystems::ClassStructure::RecordReferences
 
         def limited_finder?
           invocation.method?(:first, :last, :take) && invocation.arguments.one? && invocation.first_argument.int_type?
+        end
+
+        def model_scope_origin(include_deferred_unbound:)
+          if receiver.model && parameterless_call?
+            if (definition = model_method(include_deferred_unbound:))
+              origin = yield definition, derived(:class)
+              origin if RELATION_RECEIVERS.include?(origin&.kind)
+            elsif records.model_for(receiver.model).enum_scope?(invocation.operation, include_deferred_unbound:)
+              derived(:relation)
+            end
+          end
+        end
+
+        def parameterless_call?
+          invocation.arguments.empty? && !invocation.with_block?
+        end
+
+        def model_method(include_deferred_unbound:)
+          records.active_record_class_method_of(receiver.model, name: invocation.operation, at:,
+            include_deferred_unbound:)
+        end
+
+        def association_origin
+          if parameterless_call?
+            owner = records.model_for(receiver.model)
+            association = owner.associations.find { it.name == invocation.operation }
+            Origin.new(model: owner.associated_model_of(association), kind: association.kind) if association
+          end
         end
     end
 end

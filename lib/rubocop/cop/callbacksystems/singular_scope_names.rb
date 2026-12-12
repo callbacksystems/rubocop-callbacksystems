@@ -2,7 +2,7 @@
 # as an adjective on the relation, `Person.customer` the way `Person.active`
 # does, while a plural name restates the collection the relation already is. A
 # `with_` scope names what the records carry, and that is plural as often as
-# not.
+# not. A trailing preposition such as `as` carries no number.
 #
 # @example
 #   # bad - plural scope name
@@ -38,7 +38,8 @@ class RuboCop::Cop::Callbacksystems::SingularScopeNames < RuboCop::Cop::Callback
     end
 
     def singular_of(name)
-      name.to_s.singularize
+      spelling = name.to_s
+      preposition?(spelling.rpartition("_").last) ? spelling : spelling.singularize
     end
 
     def message_for(name)

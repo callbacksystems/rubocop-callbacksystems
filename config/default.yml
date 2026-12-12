@@ -280,7 +280,7 @@ Callbacksystems/NoNilAtEndOfMethod:
   Enabled: true
 
 Callbacksystems/NoProcessActionOverride:
-  Description: "Keeps controller lifecycle behavior in Rails callbacks."
+  Description: "Directs controller lifecycle behavior to callbacks or controller middleware."
   Enabled: true
   Safe: false
   Include:

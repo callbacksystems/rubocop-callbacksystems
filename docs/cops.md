@@ -55,7 +55,7 @@ Every cop lives under the `Callbacksystems/` namespace and ships enabled. Each o
 | [`Callbacksystems/NoModelErrorsOutsideValidation`](../lib/rubocop/cop/callbacksystems/no_model_errors_outside_validation.rb) |  | Keeps mutations of Active Model and Active Record errors in the validation lifecycle. |
 | [`Callbacksystems/NoNestedModulesInClasses`](../lib/rubocop/cop/callbacksystems/no_nested_modules_in_classes.rb) |  | Prohibits a module nested inside a class. |
 | [`Callbacksystems/NoNilAtEndOfMethod`](../lib/rubocop/cop/callbacksystems/no_nil_at_end_of_method.rb) |  | Prohibits a trailing `nil` at the end of a method. |
-| [`Callbacksystems/NoProcessActionOverride`](../lib/rubocop/cop/callbacksystems/no_process_action_override.rb) |  | Keeps controller lifecycle behavior in Rails callbacks. |
+| [`Callbacksystems/NoProcessActionOverride`](../lib/rubocop/cop/callbacksystems/no_process_action_override.rb) |  | Directs controller lifecycle behavior to callbacks or controller middleware. |
 | [`Callbacksystems/NoRedundantValidationName`](../lib/rubocop/cop/callbacksystems/no_redundant_validation_name.rb) |  | Requires a validation callback to name its condition without repeating `valid` or `validate`. |
 | [`Callbacksystems/NoRedundantWrapperMethod`](../lib/rubocop/cop/callbacksystems/no_redundant_wrapper_method.rb) |  | Flags a private method that only forwards to another call. |
 | [`Callbacksystems/NoRepeatedQueriesInStreamCallbacks`](../lib/rubocop/cop/callbacksystems/no_repeated_queries_in_stream_callbacks.rb) |  | Flags queries that run on every message received by a stream. |

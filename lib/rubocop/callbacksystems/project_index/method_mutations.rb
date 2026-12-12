@@ -17,12 +17,14 @@ class RuboCop::Callbacksystems::ProjectIndex::MethodMutations
     effects_for(name, owners:).any? { it.kind == :installation }
   end
 
-  def possibly_changes?(name, owners:, visibility: true)
-    effects_for(name, owners:).any? { visibility || it.kind != :visibility }
+  def possibly_changes?(name, owners:, visibility: true, include_deferred_unbound: true)
+    effects_for(name, owners:).any? do |entry|
+      (visibility || entry.kind != :visibility) && (include_deferred_unbound || !entry.deferred_unbound)
+    end
   end
 
   private
-    Entry = Data.define(:name, :owner, :kind)
+    Entry = Data.define(:name, :owner, :kind, :deferred_unbound)
 
     attr_reader :project_index, :owners
 
@@ -57,7 +59,7 @@ class RuboCop::Callbacksystems::ProjectIndex::MethodMutations
           Mutation.new(node, owners:) { indexed_eval_source(it) }.entries
         end
       else
-        [ Entry.new(nil, nil, :installation) ]
+        [ Entry.new(nil, nil, :installation, false) ]
       end
     end
 
@@ -116,12 +118,18 @@ class RuboCop::Callbacksystems::ProjectIndex::MethodMutations
 
         def entries_for(name, owner_names:, kind: :installation)
           owner_names.filter_map do |owner|
-            Entry.new(name, owner, kind) if installation_possible?(name, owner:)
+            if installation_possible?(name, owner:)
+              Entry.new(name, owner, kind, !name && !owner && deferred_block?)
+            end
           end
         end
 
         def installation_possible?(name, owner:)
           name || owner || enclosing_method_of(node).nil?
+        end
+
+        def deferred_block?
+          node.each_ancestor(:any_block).any?
         end
 
         def call_entries

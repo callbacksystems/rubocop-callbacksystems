@@ -286,6 +286,7 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrder < RuboCop::Cop::Callb
       include RuboCop::Callbacksystems::Helpers
 
       MESSAGE = "Method `%<expected>s` should be defined before `%<actual>s` to keep callers before callees."
+      MOVE_LATER_MESSAGE = "Method `%<name>s` should be defined after `%<after>s` to keep callers before callees."
 
       def initialize(processed_source, node, methods, macro_references:, actions:, &allow_correction)
         @processed_source = processed_source
@@ -401,16 +402,28 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrder < RuboCop::Cop::Callb
         end
 
         def offense
-          RuboCop::Callbacksystems::Offense.new(methods_by_name[divergence.expected], message,
+          name, message = if (move = later_move)
+            [ move.name, format(MOVE_LATER_MESSAGE, name: move.name, after: move.after) ]
+          else
+            [ divergence.expected, format(MESSAGE, expected: divergence.expected, actual: divergence.actual) ]
+          end
+          RuboCop::Callbacksystems::Offense.new(methods_by_name[name], message,
             correcting: correctable?) { reorder(it) }
+        end
+
+        def later_move
+          if (move = divergence.move_later)
+            pair = methods_by_name.values_at(move.name, move.after)
+            move if definition_runs.any? { (pair - it).empty? }
+          end
         end
 
         def methods_by_name
           @methods_by_name ||= methods.index_by(&:method_name)
         end
 
-        def message
-          format(MESSAGE, expected: divergence.expected, actual: divergence.actual)
+        def definition_runs
+          @definition_runs ||= runs_in(node.body) { methods.include?(it) }
         end
 
         def correctable?
@@ -418,7 +431,7 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrder < RuboCop::Cop::Callb
         end
 
         def method_runs
-          @method_runs ||= runs_in(node.body) { methods.include?(it) }.map { run_of(it) }
+          @method_runs ||= definition_runs.map { run_of(it) }
         end
 
         def run_of(members)

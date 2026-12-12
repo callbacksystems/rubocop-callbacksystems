@@ -26,6 +26,10 @@ module RuboCop::Callbacksystems::Helpers::Names
     name.to_s.sub(/\A(?:@@|@|\$)/, "")
   end
 
+  def preposition?(word)
+    PREPOSITIONS.include?(word)
+  end
+
   def unrooted_constant_name_of(node)
     constant_name_of(node)&.delete_prefix("::")
   end
@@ -37,6 +41,14 @@ module RuboCop::Callbacksystems::Helpers::Names
   end
 
   private
+    PREPOSITIONS = %w[
+      as for of from at in on by with within without
+      into onto over under above below beneath behind
+      beside besides before after between across through throughout
+      toward towards alongside during via to per until
+      since against among around near beyond minus versus
+    ].to_set
+
     class ConstantName
       def initialize(node)
         @current = node

@@ -1,4 +1,5 @@
-# Controller lifecycle behavior belongs in callbacks so Rails can own the dispatch sequence.
+# Rails owns the controller dispatch sequence. Use callbacks for action behavior and controller middleware for work
+# that needs to run before callbacks.
 #
 # @example
 #   # bad
@@ -16,7 +17,9 @@ class RuboCop::Cop::Callbacksystems::NoProcessActionOverride < RuboCop::Cop::Cal
   include RuboCop::Callbacksystems::ClassStructure::SourceAnalysis
   include RuboCop::Callbacksystems::Rails::ActionController
 
-  MESSAGE = "Use a controller callback instead of overriding the Rails dispatcher `process_action`."
+  MESSAGE =
+    "Avoid overriding `process_action`. Use a controller callback for action behavior " \
+      "or controller middleware for work that must run before callbacks."
   INSTANCE_INSTALLATIONS = %i[ alias_method define_method ]
   RESTRICT_ON_SEND = INSTANCE_INSTALLATIONS | RuboCop::Callbacksystems::Methods::ReflectiveCall::REFLECTIVE_INVOCATIONS
 

@@ -139,7 +139,16 @@ class RuboCop::Callbacksystems::Execution::LocalValue
     end
 
     def assignment_sequence_contains_read?(assignment)
-      assignment.parent.begin_type? && read.each_ancestor.any? { it.equal?(assignment.parent) }
+      parent = assignment.parent
+      (parent.begin_type? && read.each_ancestor.any? { it.equal?(parent) }) ||
+        assigned_in_enclosing_condition?(assignment)
+    end
+
+    def assigned_in_enclosing_condition?(assignment)
+      expression = assignment.parent.begin_type? ? assignment.parent : assignment
+      conditional = expression.parent
+      conditional&.if_type? && conditional.condition.equal?(expression) &&
+        read.each_ancestor.any? { it.equal?(conditional) }
     end
 
     def unshadowed?(assignment)

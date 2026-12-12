@@ -564,6 +564,27 @@ class RuboCop::Callbacksystems::ProjectIndex::ReflectionTest < ActiveSupport::Te
     assert reflection.singleton_ancestry_known?(Set["Outer"])
   end
 
+  test "singleton_ancestry_known? can disregard deferred extensions with unknown receivers" do
+    unknown, = reading_of(<<~RUBY)
+      def decorate(destination, mixin)
+        destination.public_send(:extend, mixin)
+      end
+    RUBY
+    assert_not unknown.singleton_ancestry_known?(Set["Outer"])
+    assert unknown.singleton_ancestry_known?(Set["Outer"], include_deferred_unbound: false)
+
+    known, = reading_of(<<~RUBY)
+      def decorate
+        Outer.public_send(:extend, Hooks)
+      end
+    RUBY
+    assert_not known.singleton_ancestry_known?(Set["Outer"], include_deferred_unbound: false)
+
+    immediate, = reading_of("destination.public_send(:extend, Hooks)")
+
+    assert_not immediate.singleton_ancestry_known?(Set["Outer"], include_deferred_unbound: false)
+  end
+
   test "singleton_ancestry_known? attributes a partial extend selector to the receiving class" do
     reflection, = reading_of(<<~'RUBY')
       Other.public_send("ext#{suffix}end", Hooks)

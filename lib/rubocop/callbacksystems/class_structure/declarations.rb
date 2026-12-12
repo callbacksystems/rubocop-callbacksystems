@@ -102,13 +102,14 @@ class RuboCop::Callbacksystems::ClassStructure::Declarations
     SingletonMethods.new(owner, declarations: self).to_a
   end
 
-  def singleton_method_definition_of(owner, name:, at:)
-    singleton_installation_of(owner, name:, at:)&.definition if owner
+  def singleton_method_definition_of(owner, name:, at:, include_deferred_unbound: true)
+    singleton_installation_of(owner, name:, at:, include_deferred_unbound:)&.definition if owner
   end
 
-  def singleton_installation_of(owner, name:, at:, ancestor: nil)
+  def singleton_installation_of(owner, name:, at:, ancestor: nil, include_deferred_unbound: true)
     SingletonMethods.new(owner, declarations: self).entry_at(SingletonMethods::Site.new(name, at, ancestor)) do |nodes|
-      indexed_definitions.singleton_dispatch_known?(name, receiver: qualified_name_of(owner), methods: nodes)
+      indexed_definitions.singleton_dispatch_known?(name, receiver: qualified_name_of(owner), methods: nodes,
+        include_deferred_unbound:)
     end
   end
 
@@ -308,12 +309,13 @@ class RuboCop::Callbacksystems::ClassStructure::Declarations
         @definitions_by_uri = {}
       end
 
-      def singleton_dispatch_known?(name, receiver:, methods:)
+      def singleton_dispatch_known?(name, receiver:, methods:, include_deferred_unbound:)
         if project_index
           declaration = project_index[receiver]
           declaration.is_a?(Rubydex::Class) && indexed_definitions_complete?(declaration) &&
             matching_singleton_definitions?(declaration.singleton_class&.member("#{name}()"), methods:) &&
-            !RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch.for(project_index).uncertain?(name, receiver:)
+            !RuboCop::Callbacksystems::ProjectIndex::ClassMethodDispatch.for(project_index)
+              .uncertain?(name, receiver:, include_deferred_unbound:)
         else
           true
         end
@@ -518,8 +520,8 @@ class RuboCop::Callbacksystems::ClassStructure::Declarations
         @project_index = project_index
       end
 
-      def singleton_method_customized?(*names, owner: nil, receiver: nil, except: [])
-        selector = Selector.new(names, except:)
+      def singleton_method_customized?(*names, owner: nil, receiver: nil, except: [], include_deferred_unbound: true)
+        selector = Selector.new(names, except:, include_deferred_unbound:)
         namespace = receiver || declarations.qualified_name_of(owner)
         definitions = owner ? [ owner ] : declarations.definitions_named(namespace)
         definitions.any? { selector.changed_in?(it, declarations:) } ||
@@ -553,9 +555,10 @@ class RuboCop::Callbacksystems::ClassStructure::Declarations
         end
 
         class Selector
-          def initialize(names, except:)
+          def initialize(names, except:, include_deferred_unbound:)
             @names = names
             @except = except
+            @include_deferred_unbound = include_deferred_unbound
           end
 
           def changed_in?(definition, declarations:)
@@ -575,11 +578,11 @@ class RuboCop::Callbacksystems::ClassStructure::Declarations
           end
 
           def indexed_change?(dispatch, receiver:)
-            names.any? { dispatch.customized?(it, receiver:, except:) } if dispatch
+            names.any? { dispatch.customized?(it, receiver:, except:, include_deferred_unbound:) } if dispatch
           end
 
           private
-            attr_reader :names, :except
+            attr_reader :names, :except, :include_deferred_unbound
 
             def ignored_definition?(definition)
               except.any? { it.covers?(RuboCop::Callbacksystems::ProjectIndex::Location.for_ast(definition.source_range)) }

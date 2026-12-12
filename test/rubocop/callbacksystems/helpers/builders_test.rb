@@ -96,9 +96,20 @@ class RuboCop::Callbacksystems::Helpers::BuildersTest < HelpersTestCase
     }, preservation_by_name)
   end
 
+  test "self_preserved_between? rejects rebound bodies with implicit block parameters" do
+    ast = processed_source(<<~RUBY).ast
+      target.define_singleton_method(:capture) { @captured = it }
+      target.instance_exec(value) { @evaluated = _1 }
+    RUBY
+
+    ast.each_descendant(:ivasgn) do |assignment|
+      assert_not Helpers.self_preserved_between?(assignment, boundary: nil)
+    end
+  end
+
   test "self_preserved_between? rejects lexical bodies while preserving definition inputs" do
     ast = processed_source(<<~RUBY).ast
-      def (@owner = target).run
+      def (@owner = target).run(value = (@default = build))
         @defined = build
       end
 
@@ -111,7 +122,9 @@ class RuboCop::Callbacksystems::Helpers::BuildersTest < HelpersTestCase
       [ assignment.name, Helpers.self_preserved_between?(assignment, boundary: nil) ]
     end
 
-    assert_equal({ "@owner": true, "@defined": false, "@parent": true, "@class_state": false }, preservation_by_name)
+    assert_equal({
+      "@owner": true, "@default": false, "@defined": false, "@parent": true, "@class_state": false
+    }, preservation_by_name)
   end
 
   test "self_rebinding_boundary? recognizes definitions and blocks that evaluate with another self" do

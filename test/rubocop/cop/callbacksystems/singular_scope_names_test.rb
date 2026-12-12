@@ -72,6 +72,25 @@ class RuboCop::Cop::Callbacksystems::SingularScopeNamesTest < CopTestCase
     RUBY
   end
 
+  test "allows scopes ending in prepositions" do
+    assert_no_offense <<~RUBY
+      class Delivery < ApplicationRecord
+        scope :addressed_as, ->(name) { where(recipient_name: name) }
+        scope :heading_towards, ->(city) { where(destination_city: city) }
+      end
+    RUBY
+  end
+
+  test "singularizes an irregular noun at the end of a compound scope name" do
+    offenses = assert_offense <<~RUBY, count: 1
+      class Person < ApplicationRecord
+        scope :invited_people, -> { where.not(invited_at: nil) }
+      end
+    RUBY
+
+    assert_includes offenses.first.message, "`invited_person`"
+  end
+
   test "allows singular adjective scopes" do
     assert_no_offense <<~RUBY
       class User < ApplicationRecord

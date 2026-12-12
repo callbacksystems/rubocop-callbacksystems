@@ -67,6 +67,12 @@ class RuboCop::Callbacksystems::Helpers::NamesTest < HelpersTestCase
     assert_equal "order", Helpers.name_without_sigil(:order)
   end
 
+  test "preposition? recognizes complete words" do
+    assert Helpers.preposition?("as")
+    assert Helpers.preposition?("towards")
+    assert_not Helpers.preposition?("addressed_as")
+  end
+
   test "unrooted_constant_name_of drops only the leading root" do
     assert_equal "Foo::Bar", Helpers.unrooted_constant_name_of(processed_source("::Foo::Bar").ast)
     assert_equal "Foo::Bar", Helpers.unrooted_constant_name_of(processed_source("Foo::Bar").ast)

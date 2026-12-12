@@ -110,14 +110,6 @@ class RuboCop::Cop::Callbacksystems::DeclarativeMethodNaming < RuboCop::Cop::Cal
       resolve
     ].to_set
 
-    CONNECTORS = %w[
-      for of from at in on by with within without
-      into onto over under above below beneath behind
-      beside before after between across through throughout
-      toward towards alongside during via to per until
-      since against among around near beyond
-    ].to_set
-
     EFFECTS = %i[
       save update create build destroy delete insert
       insert_all upsert upsert_all update_all delete_all destroy_all
@@ -266,7 +258,7 @@ class RuboCop::Cop::Callbacksystems::DeclarativeMethodNaming < RuboCop::Cop::Cal
 
         # A rest led by a connector (`find_in_block`) is a prepositional phrase naming nothing, so it yields no noun.
         def noun
-          rest.join("_") if rest.any? && CONNECTORS.exclude?(rest.first)
+          rest.join("_") if rest.any? && !preposition?(rest.first)
         end
 
         def rest
@@ -304,7 +296,7 @@ class RuboCop::Cop::Callbacksystems::DeclarativeMethodNaming < RuboCop::Cop::Cal
         end
 
         def carries_connector?
-          rest.any? { CONNECTORS.include?(it) }
+          rest.any? { preposition?(it) }
         end
     end
 

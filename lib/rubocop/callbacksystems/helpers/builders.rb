@@ -87,11 +87,7 @@ module RuboCop::Callbacksystems::Helpers::Builders
         end
 
         def rebound_parts
-          if any_block_type?(node) || node.any_def_type?
-            [ node.arguments, node.body ].compact
-          else
-            [ node.body ].compact
-          end
+          [ node.body, node.each_child_node(:args).first ].compact
         end
 
         def contains_descendant?(part)

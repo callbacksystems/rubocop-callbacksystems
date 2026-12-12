@@ -221,6 +221,23 @@ class RuboCop::Callbacksystems::ProjectIndex::MethodMutationsTest < ActiveSuppor
     assert_not evidence.possibly_changes?(:new, owners: Set["Receipt"])
   end
 
+  test "possibly_changes? can disregard deferred mutations without a method name or receiver" do
+    evidence = mutations_of <<~RUBY
+      class Receipt; end
+
+      callback do
+        destination.public_send(operation, argument)
+        destination.define_singleton_method(:publish) {}
+        Receipt.define_singleton_method(method_name) {}
+      end
+    RUBY
+
+    assert evidence.possibly_changes?(:archive, owners: Set["Invoice"])
+    assert_not evidence.possibly_changes?(:archive, owners: Set["Invoice"], include_deferred_unbound: false)
+    assert evidence.possibly_changes?(:publish, owners: Set["Invoice"], include_deferred_unbound: false)
+    assert evidence.possibly_changes?(:archive, owners: Set["Receipt"], include_deferred_unbound: false)
+  end
+
   private
     def mutations_of(source, additional_paths: [])
       path = create_file("lib/example.rb", source)

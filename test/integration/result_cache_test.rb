@@ -112,7 +112,7 @@ class ResultCacheIntegrationTest < ActiveSupport::TestCase
 
     assert_predicate first_status, :success?, "#{first_output}\n#{first_error}"
     assert_equal 1, second_status.exitstatus, "#{second_output}\n#{second_error}"
-    assert_includes second_output, "Use a controller callback"
+    assert_includes second_output, "controller middleware for work that must run before callbacks"
   end
 
   test "cache follows table settings in an initializer excluded from linting" do

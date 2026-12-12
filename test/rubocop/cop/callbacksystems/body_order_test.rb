@@ -4,6 +4,16 @@ require "open3"
 class RuboCop::Cop::Callbacksystems::BodyOrderTest < CopTestCase
   self.cop_class = RuboCop::Cop::Callbacksystems::BodyOrder
 
+  test "accepts a singleton method defined with an implicit block parameter" do
+    assert_no_offense <<~RUBY
+      class PollTest < ActiveSupport::TestCase
+        test "records the polled account" do
+          Poll.define_singleton_method(:perform) { polled << it }
+        end
+      end
+    RUBY
+  end
+
   test "reports a misplaced singleton section without changing a consumed class result" do
     assert_uncorrectable_offense <<~RUBY
       VALUE = class Report

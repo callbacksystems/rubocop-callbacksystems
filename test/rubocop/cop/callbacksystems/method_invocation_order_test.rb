@@ -482,6 +482,71 @@ class RuboCop::Cop::Callbacksystems::MethodInvocationOrderTest < CopTestCase
     RUBY
   end
 
+  test "points to the destination of a method invoked only through a lambda" do
+    source = <<~RUBY
+      class Report
+        def summarize
+          listen(-> { record_event })
+          collect_rows
+          format_rows
+        end
+
+        private
+          def record_event = log(:summary)
+
+          def collect_rows = rows
+
+          def format_rows = format(rows)
+      end
+    RUBY
+
+    offense = assert_offense(source, count: 1).first
+
+    assert_equal "def record_event = log(:summary)", offense.highlighted_area.source
+    assert_includes offense.message,
+      "Method `record_event` should be defined after `format_rows` to keep callers before callees."
+
+    assert_correction source, <<~RUBY
+      class Report
+        def summarize
+          listen(-> { record_event })
+          collect_rows
+          format_rows
+        end
+
+        private
+          def collect_rows = rows
+
+          def format_rows = format(rows)
+
+          def record_event = log(:summary)
+      end
+    RUBY
+  end
+
+  test "keeps the first divergence when moving the method would cross a class statement" do
+    offenses = assert_offense <<~RUBY, count: 1
+      class Report
+        def render
+          collect_rows
+          format_rows
+          record_event
+        end
+
+        private
+          def record_event = log(:summary)
+
+          def collect_rows = rows
+
+          include Formatting
+
+          def format_rows = format(rows)
+      end
+    RUBY
+
+    assert_includes offenses.first.message, "Method `collect_rows` should be defined before `record_event`"
+  end
+
   test "a callback method leads its group; its macro calls it from the top" do
     assert_correction <<~BAD, <<~GOOD
       class Report

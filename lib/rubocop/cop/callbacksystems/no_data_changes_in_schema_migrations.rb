@@ -74,6 +74,11 @@ class RuboCop::Cop::Callbacksystems::NoDataChangesInSchemaMigrations < RuboCop::
         dispatch_at(at)&.super_reaches_adapter?(method) if direct_instance_method?(method)
       end
 
+      def instance_method_at(call, name)
+        site = CallSite.new(call, owner:)
+        instance_methods.definitions[name] if site.receiver_preserved? && !site.singleton?
+      end
+
       private
         attr_reader :owner, :declarations
 
@@ -401,7 +406,7 @@ class RuboCop::Cop::Callbacksystems::NoDataChangesInSchemaMigrations < RuboCop::
 
         def raw_sql?
           if SQL_FINDERS.include?(invocation.operation)
-            records.active_record_receiver?(invocation.receiver)
+            record_receiver?
           elsif CONNECTION_SQL_EXECUTION.include?(invocation.operation)
             invocation.arguments.any? && connection_call?
           elsif NATIVE_SQL_EXECUTION.include?(invocation.operation)
@@ -411,6 +416,12 @@ class RuboCop::Cop::Callbacksystems::NoDataChangesInSchemaMigrations < RuboCop::
 
         def invocation
           @invocation ||= RuboCop::Callbacksystems::Methods::ReflectiveCall.new(node)
+        end
+
+        def record_receiver?
+          records.active_record_receiver?(invocation.receiver) do |call, name|
+            migration.instance_method_at(call, name)
+          end
         end
 
         def connection_call?
@@ -428,7 +439,7 @@ class RuboCop::Cop::Callbacksystems::NoDataChangesInSchemaMigrations < RuboCop::
 
         def writes_records?
           if WRITES.include?(invocation.operation)
-            records.active_record_receiver?(invocation.receiver)
+            record_receiver?
           else
             records.association_write?(node, invocation:) || records.batch_write_of(invocation)
           end

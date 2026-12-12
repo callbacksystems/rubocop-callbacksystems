@@ -381,6 +381,118 @@ class NoDataChangesInSchemaMigrationsTest < CopTestCase
     RUBY
   end
 
+  test "reports a record write through enum scopes on an indexed association" do
+    sources = {
+      "app/models/catalog.rb" => <<~RUBY,
+        class Catalog < ApplicationRecord
+          has_many :entries
+        end
+      RUBY
+      "app/models/entry.rb" => <<~RUBY
+        class Entry < ApplicationRecord
+          FORMATS = { print: 0, digital: 1 }
+          enum :format, FORMATS
+          enum :audience, { public: 0, internal: 1 }
+        end
+      RUBY
+    }
+
+    offenses = assert_offense <<~RUBY, count: 1, project_sources: sources
+      class SetEntryTitle < ActiveRecord::Migration[8.1]
+        def up
+          if (catalog = Catalog.find_by(title: "Science"))
+            entry = catalog.entries.digital.internal.where(title: nil).first
+            entry&.update_column(:title, "Untitled")
+          end
+        end
+      end
+    RUBY
+
+    assert_equal "update_column", offenses.first.highlighted_area.source
+  end
+
+  test "reports a bulk write through a private migration helper and a model class method" do
+    sources = {
+      "app/models/book.rb" => <<~RUBY,
+        class Book < ApplicationRecord
+          class << self
+            def available
+              where.not(published_on: nil)
+            end
+          end
+        end
+      RUBY
+      "test/support/rendering.rb" => <<~RUBY
+        callback do
+          destination.public_send(operation, argument)
+        end
+      RUBY
+    }
+
+    offenses = assert_offense <<~RUBY, count: 1, project_sources: sources
+      class UpdateBookVisibility < ActiveRecord::Migration[8.1]
+        def up
+          say_with_time("Update books") { selected_books.update_all featured: true }
+        end
+
+        private
+          def selected_books
+            books = if genres
+              Book.available.where(genre: genres)
+            elsif include_every_genre?
+              Book.available
+            else
+              Book.available.none
+            end
+            books
+          end
+      end
+    RUBY
+
+    assert_equal "update_all", offenses.first.highlighted_area.source
+  end
+
+  test "leaves writes on ambiguous helper results and on a rebound receiver alone" do
+    assert_no_offense <<~RUBY
+      class Book < ApplicationRecord
+        has_many :chapters
+
+        def self.unpublished = new
+
+        def self.available
+          return listing if offline?
+
+          all
+        end
+      end
+
+      class UpdateBookVisibility < ActiveRecord::Migration[8.1]
+        def up
+          unknown_books.update_all featured: true
+          recursive_books.update_all featured: true
+          Book.available.update_all featured: true
+          Book.unpublished.chapters = []
+          Book.all.to_a.available.update_all featured: true
+          Book.first.chapters(importer).update_all featured: true
+          importer.instance_exec { database_books.update_all featured: true }
+        end
+
+        private
+          def unknown_books
+            offline? ? listing : Book.all
+          end
+
+          def recursive_books
+            selective? ? Book.all : recursive_books
+          end
+
+          def database_books
+            Book.all
+          end
+      end
+    RUBY
+  end
+
   test "detects raw SQL on leased Rails connections and distinguishes unrelated adapters" do
     assert_offense <<~RUBY, count: 3
       class BackfillOrders < ActiveRecord::Migration[8.1]

@@ -229,6 +229,25 @@ class RuboCop::Callbacksystems::Execution::LocalValueTest < HelpersTestCase
     assert_equal "Model", value.expression.source
   end
 
+  test "expression follows a condition assignment into either branch" do
+    source = processed_source <<~RUBY
+      def handle
+        if (value = lookup)
+          accept(value)
+        else
+          reject(value)
+        end
+        finish(value)
+      end
+    RUBY
+
+    values = source.ast.each_node(:lvar).map do |read|
+      RuboCop::Callbacksystems::Execution::LocalValue.new(read).expression&.source
+    end
+
+    assert_equal [ "lookup", "lookup", nil ], values
+  end
+
   test "expression can stay within the callable being analyzed" do
     ast = processed_source("first { target = Model; consume(target) }; second { target = Other }").ast
     callable = ast.children.first

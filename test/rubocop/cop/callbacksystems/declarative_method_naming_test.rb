@@ -141,6 +141,24 @@ class DeclarativeMethodNamingTest < CopTestCase
     RUBY
   end
 
+  test "allows a producer verb followed by as" do
+    assert_no_offense <<~RUBY
+      def find_as_owner
+        owners.first
+      end
+    RUBY
+  end
+
+  test "keeps as in the suggested name when a noun precedes it" do
+    offenses = assert_offense <<~RUBY, count: 1
+      def get_member_as_owner(project)
+        project.owners.first
+      end
+    RUBY
+
+    assert_includes offenses.first.message, "Rename `get_member_as_owner` to `member_as_owner`"
+  end
+
   test "allows a method that delegates within its own verb family" do
     assert_no_offense <<~RUBY
       def format_money(money)
